@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Beyond the Border</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#02040a;
+    --panel:rgba(9,16,29,0.86);
+    --panel-edge:rgba(76,224,196,0.28);
+    --menu-panel:rgba(6,10,20,0.82);
+    --panel-light:rgba(240,246,252,0.97);
+    --teal:#46e0c4;
+    --teal-dim:#1f6b5e;
+    --amber:#ffb648;
+    --ink:#dce6f2;
+    --ink-dim:#7688a0;
+    --ink-dark:#1c2735;
+    --ink-dark-dim:#5c6b80;
+    --danger:#ff5f5f;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--void);font-family:'Space Grotesk',sans-serif;color:var(--ink);}
+  #canvas-wrap{position:fixed;inset:0;}
+  canvas{display:block;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  .panel{background:var(--panel);border:1px solid var(--panel-edge);border-radius:2px;backdrop-filter:blur(6px);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 12px 30px rgba(0,0,0,.45);}
+
+  #mission-log{position:absolute;top:16px;left:16px;width:246px;padding:13px 15px 15px;pointer-events:auto;}
+  #mission-log h2{margin:0 0 9px;font-size:11px;letter-spacing:1.5px;color:var(--teal);font-weight:600;border-bottom:1px solid rgba(76,224,196,.22);padding-bottom:7px;}
+  .mission-item{display:flex;align-items:center;gap:9px;padding:4px 2px;font-size:12.5px;color:var(--ink-dim);}
+  .mission-item.done{color:var(--ink);}
+  .mission-item.active{color:var(--amber);}
+  .mission-mark{width:14px;height:14px;border-radius:50%;flex:0 0 14px;border:1px solid var(--ink-dim);display:flex;align-items:center;justify-content:center;font-size:8px;}
+  .mission-item.done .mission-mark{border-color:var(--teal);background:rgba(76,224,196,.18);color:var(--teal);}
+  .mission-item.active .mission-mark{border-color:var(--amber);box-shadow:0 0 8px rgba(255,182,72,.6);}
+
+  #menu-btn{position:absolute;top:16px;left:278px;padding:9px 13px;pointer-events:auto;cursor:pointer;font-size:10.5px;letter-spacing:1px;color:var(--ink-dim);}
+  #menu-btn:hover{color:var(--danger);}
+  #mute-btn{position:absolute;top:16px;right:154px;padding:9px 12px;pointer-events:auto;cursor:pointer;font-size:14px;text-align:center;}
+
+  #telemetry{position:absolute;bottom:16px;left:16px;padding:11px 15px;display:flex;gap:20px;pointer-events:auto;}
+  .tele-block{display:flex;flex-direction:column;gap:2px;}
+  .tele-label{font-size:9px;letter-spacing:1.4px;color:var(--ink-dim);}
+  .tele-value{font-size:16px;color:var(--teal);}
+
+  #compass{position:absolute;bottom:16px;right:16px;width:158px;padding:11px 13px 13px;text-align:center;pointer-events:auto;}
+  #compass-target{font-size:12.5px;color:var(--ink);margin:2px 0 7px;min-height:16px;}
+  #compass-dial{width:70px;height:70px;margin:0 auto;border-radius:50%;border:1px solid rgba(76,224,196,.35);position:relative;}
+  #compass-arrow{position:absolute;left:50%;top:50%;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:19px solid var(--amber);transform-origin:50% 70%;transform:translate(-50%,-70%) rotate(0deg);filter:drop-shadow(0 0 4px rgba(255,182,72,.7));}
+  #compass-dist{margin-top:7px;font-size:11.5px;color:var(--teal);}
+  #landing-status{margin-top:6px;font-size:10px;letter-spacing:.4px;min-height:13px;}
+
+  #score-box{position:absolute;top:16px;right:16px;padding:9px 16px;text-align:right;pointer-events:auto;}
+  #score-box .tele-label{text-align:right;}
+  #score-box .tele-value{font-size:21px;color:var(--amber);text-align:right;}
+
+  #minimap{position:absolute;bottom:112px;right:16px;pointer-events:auto;background:var(--panel);border:1px solid var(--panel-edge);border-radius:2px;}
+
+  #controls-hint{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);padding:6px 16px;font-size:10px;color:var(--ink-dim);letter-spacing:.3px;text-align:center;opacity:0;transition:opacity .6s;pointer-events:none;max-width:680px;}
+  #controls-hint b{color:var(--ink);font-weight:600;}
+  #controls-hint.show{opacity:1;}
+
+  #prompt-banner{position:absolute;bottom:150px;left:50%;transform:translateX(-50%);padding:10px 22px;border-radius:3px;font-size:14px;letter-spacing:1px;font-weight:600;background:rgba(9,16,29,.9);border:1px solid var(--teal);color:var(--teal);opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;}
+  #prompt-banner.show{opacity:1;}
+  #prompt-banner .key{font-family:'JetBrains Mono',monospace;background:rgba(255,255,255,.12);border-radius:3px;padding:1px 7px;margin:0 3px;}
+
+  #challenge-hud{position:absolute;top:70px;left:50%;transform:translateX(-50%);padding:9px 22px;display:flex;gap:22px;pointer-events:auto;}
+  #challenge-hud .tele-value{color:var(--amber);}
+  #challenge-hud .lost .tele-value{color:var(--danger);}
+
+  #tutorial-overlay{position:absolute;top:64px;left:50%;transform:translateX(-50%);width:min(540px,90vw);padding:14px 20px 16px;pointer-events:auto;text-align:center;}
+  #tutorial-progress{font-size:9.5px;letter-spacing:1.5px;color:var(--teal);margin-bottom:6px;}
+  #tutorial-text{font-size:13.5px;color:var(--ink);line-height:1.5;margin-bottom:10px;}
+  #tutorial-actions{display:flex;gap:8px;justify-content:center;}
+  .btn-sm{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:11.5px;background:var(--teal);color:#03130f;border:none;border-radius:2px;padding:7px 16px;cursor:pointer;}
+  .btn-sm.ghost{background:transparent;border:1px solid var(--ink-dim);color:var(--ink-dim);}
+
+  .body-label{position:absolute;transform:translate(-50%,-100%);font-size:10.5px;letter-spacing:1px;color:var(--ink);padding:2px 7px;border-radius:2px;background:rgba(6,10,22,.55);border:1px solid rgba(220,230,242,.15);pointer-events:none;white-space:nowrap;}
+  .body-label.target{color:var(--amber);border-color:rgba(255,182,72,.5);}
+
+  .overlay{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .hidden{display:none !important;}
+
+  /* ---------- cinematic front page ---------- */
+  #start-overlay{background:linear-gradient(180deg, rgba(2,4,10,0.05) 0%, rgba(2,4,10,0.45) 48%, rgba(2,4,10,0.94) 100%);align-items:flex-end;padding-bottom:22px;flex-direction:column;}
+  #title-block{text-align:center;margin-bottom:16px;pointer-events:none;}
+  #game-title{font-size:clamp(40px,7vw,68px);font-weight:700;letter-spacing:3px;margin:0;line-height:1;
+    background:linear-gradient(90deg,#46e0c4,#ffe08a 55%,#ff9c3c);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 26px rgba(70,224,196,.35));}
+  #game-subtitle{font-size:11px;letter-spacing:5px;color:var(--ink-dim);margin-top:8px;}
+
+  .menu-panel{background:var(--menu-panel);border:1px solid rgba(76,224,196,.22);border-radius:4px;backdrop-filter:blur(10px);box-shadow:0 30px 80px rgba(0,0,0,.6);}
+  #start-card{width:min(860px,94vw);max-height:78vh;overflow-y:auto;padding:26px 32px 24px;}
+  #start-card p.desc{color:var(--ink-dim);font-size:12.5px;line-height:1.6;margin:0 0 16px;}
+  .key-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;margin-bottom:18px;}
+  .key-row{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink-dim);}
+  .key{font-family:'JetBrains Mono',monospace;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:3px;padding:2px 6px;font-size:10px;color:var(--ink);min-width:18px;text-align:center;}
+
+  #ship-select h3,#mode-select h3{font-size:12px;letter-spacing:1px;color:var(--teal);margin:2px 0 10px;}
+  #ship-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin-bottom:18px;}
+  #mode-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:20px;}
+  .pick-card{border:1.5px solid rgba(255,255,255,.14);border-radius:3px;padding:10px 9px 11px;cursor:pointer;background:rgba(255,255,255,.03);transition:border-color .15s, transform .15s;}
+  .pick-card:hover{transform:translateY(-2px);}
+  .pick-card.selected{border-color:var(--teal);background:rgba(70,224,196,.12);box-shadow:0 0 0 1px rgba(70,224,196,.35);}
+  .ship-swatch{width:100%;height:48px;border-radius:2px;margin-bottom:7px;display:flex;align-items:center;justify-content:center;}
+  .ship-swatch svg{width:70%;height:70%;}
+  .mode-swatch{width:100%;height:38px;border-radius:2px;margin-bottom:7px;display:flex;align-items:center;justify-content:center;font-size:19px;}
+  .pick-card .s-name{font-size:11.5px;font-weight:600;color:var(--ink);margin-bottom:2px;}
+  .pick-card .s-tier{font-size:8.5px;color:var(--ink-dim);margin-bottom:7px;letter-spacing:.5px;}
+  .pick-card .s-desc{font-size:9.5px;color:var(--ink-dim);line-height:1.4;}
+  .stat-row{display:flex;align-items:center;gap:5px;margin-bottom:3px;}
+  .stat-row .stat-label{font-size:8.5px;color:var(--ink-dim);width:38px;flex:0 0 38px;}
+  .stat-bar{flex:1;height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden;}
+  .stat-fill{height:100%;background:linear-gradient(90deg,#1f9c82,#46e0c4);}
+
+  .btn{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:14px;background:var(--teal);color:#03130f;border:none;border-radius:2px;padding:12px 26px;cursor:pointer;letter-spacing:.3px;transition:transform .15s,box-shadow .15s;}
+  .btn:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(70,224,196,.3);}
+  .btn.danger{background:var(--danger);color:#fff;}
+  .btn.ghost{background:transparent;border:1px solid var(--ink-dim);color:var(--ink);}
+  #launch-row{display:flex;justify-content:space-between;align-items:center;gap:16px;}
+  #launch-note{font-size:10px;color:var(--ink-dim);max-width:420px;line-height:1.5;}
+
+  /* ---------- planet briefing (light, "character narrator") ---------- */
+  #brief-card{width:min(600px,92vw);max-height:86vh;overflow-y:auto;padding:26px 30px 24px;background:var(--panel-light);border:1px solid rgba(31,156,130,.25);color:var(--ink-dark);border-radius:4px;box-shadow:0 24px 70px rgba(0,10,30,.55);animation:briefIn .35s ease;}
+  @keyframes briefIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+  #brief-tag{font-size:11px;letter-spacing:2px;color:#b5760b;margin-bottom:4px;font-weight:700;}
+  #brief-name{font-size:22px;font-weight:700;margin:0 0 14px;color:var(--ink-dark);}
+  #brief-avatar-row{display:flex;gap:13px;align-items:flex-start;margin-bottom:18px;}
+  #brief-avatar{width:52px;height:52px;border-radius:50%;flex:0 0 52px;background:radial-gradient(circle at 35% 30%,#eaf6ff,#6ab4ff 60%,#1f6fa8);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px rgba(31,156,130,.25);}
+  #brief-avatar svg{width:58%;height:58%;}
+  #brief-avatar.talking{animation:avatarPulse .6s ease-in-out infinite;}
+  @keyframes avatarPulse{0%,100%{box-shadow:0 0 0 2px rgba(31,156,130,.35),0 0 0 0 rgba(70,224,196,.5);}50%{box-shadow:0 0 0 2px rgba(31,156,130,.6),0 0 0 9px rgba(70,224,196,0);}}
+  #brief-facts-wrap{flex:1;background:rgba(31,156,130,.08);border:1px solid rgba(31,156,130,.2);border-radius:10px;border-top-left-radius:3px;padding:12px 14px;}
+  #brief-facts{list-style:none;margin:0;padding:0;}
+  #brief-facts li{position:relative;padding-left:15px;margin-bottom:8px;font-size:13.5px;font-weight:600;line-height:1.5;color:var(--ink-dark);}
+  #brief-facts li:last-child{margin-bottom:0;}
+  #brief-facts li::before{content:"—";position:absolute;left:0;color:#1f9c82;}
+  #quiz-block{border-top:1px solid rgba(31,156,130,.25);padding-top:16px;}
+  #quiz-progress{font-size:10.5px;letter-spacing:1px;color:var(--ink-dark-dim);margin-bottom:8px;}
+  #quiz-q{font-size:14px;font-weight:600;color:var(--ink-dark);margin-bottom:11px;}
+  #quiz-opts{display:flex;flex-direction:column;gap:7px;margin-bottom:12px;}
+  .quiz-opt{text-align:left;padding:9px 13px;font-size:12.5px;color:var(--ink-dark);background:rgba(30,60,100,.05);border:1px solid rgba(30,60,100,.16);border-radius:2px;cursor:pointer;font-family:'Space Grotesk',sans-serif;opacity:0;animation:optIn .3s ease forwards;}
+  .quiz-opt:nth-child(1){animation-delay:.02s;} .quiz-opt:nth-child(2){animation-delay:.08s;} .quiz-opt:nth-child(3){animation-delay:.14s;} .quiz-opt:nth-child(4){animation-delay:.2s;}
+  @keyframes optIn{from{opacity:0;transform:translateX(-6px);}to{opacity:1;transform:translateX(0);}}
+  .quiz-opt:hover{border-color:#1f9c82;background:rgba(31,156,130,.1);}
+  .quiz-opt.correct{border-color:#1f9c82;background:rgba(31,156,130,.16);color:#146652;}
+  .quiz-opt.wrong{border-color:var(--danger);background:rgba(255,95,95,.12);color:#b23a3a;}
+  #quiz-feedback{font-size:12.5px;color:var(--ink-dark-dim);min-height:17px;margin-bottom:10px;}
+  #brief-actions{display:flex;justify-content:space-between;align-items:center;}
+
+  #done-card,#crash-card,#challenge-done-card{width:min(460px,90vw);text-align:center;padding:34px;}
+  #done-card h2{color:var(--amber);margin:0 0 10px;}
+  #crash-card h2{color:var(--danger);margin:0 0 10px;}
+  #challenge-done-card h2{color:var(--teal);margin:0 0 10px;}
+  #done-card p,#crash-card p,#challenge-done-card p{color:var(--ink-dim);font-size:13.5px;line-height:1.6;}
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:rgba(76,224,196,.25);border-radius:4px;}
+  @media(max-width:820px){ #ship-grid{grid-template-columns:repeat(3,1fr);} #mode-grid{grid-template-columns:repeat(2,1fr);} .key-grid{grid-template-columns:repeat(2,1fr);} }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap"></div>
+<div id="labels-layer" style="position:fixed;inset:0;z-index:5;pointer-events:none;"></div>
+
+<div id="hud">
+  <div id="mission-log" class="panel hidden">
+    <h2>SURVEY MANIFEST</h2>
+    <div id="mission-list"></div>
+  </div>
+  <div id="menu-btn" class="panel hidden">&#10005; EXIT</div>
+  <div id="mute-btn" class="panel hidden">🔊</div>
+  <div id="score-box" class="panel hidden">
+    <div class="tele-label">SURVEY SCORE</div>
+    <div class="tele-value mono" id="score-val">0</div>
+  </div>
+  <div id="telemetry" class="panel hidden">
+    <div class="tele-block"><div class="tele-label">VELOCITY</div><div class="tele-value mono" id="tele-speed">0.0</div></div>
+    <div class="tele-block"><div class="tele-label">THRUST</div><div class="tele-value mono" id="tele-thrust">IDLE</div></div>
+    <div class="tele-block"><div class="tele-label">SECTOR</div><div class="tele-value mono" id="tele-sector">DEEP SPACE</div></div>
+  </div>
+  <canvas id="minimap" width="150" height="150" class="hidden"></canvas>
+  <div id="compass" class="panel hidden">
+    <div class="tele-label">NEXT OBJECTIVE</div>
+    <div id="compass-target">—</div>
+    <div id="compass-dial"><div id="compass-arrow"></div></div>
+    <div id="compass-dist" class="mono">— km</div>
+    <div id="landing-status" class="mono">&nbsp;</div>
+  </div>
+  <div id="challenge-hud" class="panel hidden">
+    <div class="tele-block"><div class="tele-label">TIME LEFT</div><div class="tele-value mono" id="chal-time">300</div></div>
+    <div class="tele-block"><div class="tele-label">ALIENS DESTROYED</div><div class="tele-value mono" id="chal-hits">0</div></div>
+    <div class="tele-block lost"><div class="tele-label">PLANETS LOST</div><div class="tele-value mono" id="chal-lost">0</div></div>
+  </div>
+  <div id="tutorial-overlay" class="panel hidden">
+    <div id="tutorial-progress">STEP 1 OF 10</div>
+    <div id="tutorial-text">—</div>
+    <div id="tutorial-actions">
+      <button class="btn-sm" id="tutorial-next-btn">Continue</button>
+      <button class="btn-sm ghost" id="tutorial-skip-btn">Skip Tutorial</button>
+    </div>
+  </div>
+  <div id="prompt-banner"></div>
+  <div id="controls-hint"><b>W</b> forward &nbsp;<b>S</b> back &nbsp;<b>A/D</b> turn left/right &nbsp;<b>&uarr;/&darr;</b> pitch &nbsp;<b>Q/E</b> roll &nbsp;<b>SHIFT</b> boost &nbsp;<b>SPACE</b> brake &nbsp;<b>F</b>/click fire &nbsp;<b>L</b> land &nbsp;<b>T</b> take off</div>
+</div>
+
+<!-- FRONT PAGE -->
+<div class="overlay" id="start-overlay">
+  <div id="title-block">
+    <h1 id="game-title">BEYOND THE BORDER</h1>
+    <div id="game-subtitle">SMART INDIA HACKATHON &middot; PROTOTYPE BUILD</div>
+  </div>
+  <div class="menu-panel" id="start-card">
+    <p class="desc">Pilot a survey craft out from Earth orbit to chart the solar system. Land on a planet's beacon to trigger its briefing and quiz, fire your laser cannon at hostiles, and choose how you want to play below.</p>
+    <div class="key-grid">
+      <div class="key-row"><span class="key">W</span> move forward</div>
+      <div class="key-row"><span class="key">S</span> move backward</div>
+      <div class="key-row"><span class="key">A</span> turn left</div>
+      <div class="key-row"><span class="key">D</span> turn right</div>
+      <div class="key-row"><span class="key">&uarr;</span> pitch up</div>
+      <div class="key-row"><span class="key">&darr;</span> pitch down</div>
+      <div class="key-row"><span class="key">Q</span> / <span class="key">E</span> roll</div>
+      <div class="key-row"><span class="key">SHIFT</span> boost</div>
+      <div class="key-row"><span class="key">SPACE</span> brake</div>
+      <div class="key-row"><span class="key">F</span> / click fire laser</div>
+      <div class="key-row"><span class="key">L</span> land on beacon</div>
+      <div class="key-row"><span class="key">T</span> take off</div>
+    </div>
+    <div id="ship-select"><h3>SELECT YOUR CRAFT</h3><div id="ship-grid"></div></div>
+    <div id="mode-select"><h3>SELECT MODE</h3><div id="mode-grid"></div></div>
+    <div id="launch-row">
+      <div id="launch-note">Voice guidance and ambient audio are generated in your browser and start once you launch.</div>
+      <button class="btn" id="launch-btn">Launch Mission</button>
+    </div>
+  </div>
+</div>
+
+<!-- PLANET BRIEFING / QUIZ -->
+<div class="overlay hidden" id="brief-overlay">
+  <div id="brief-card">
+    <div id="brief-tag">LANDING CONFIRMED</div>
+    <div id="brief-name">—</div>
+    <div id="brief-avatar-row">
+      <div id="brief-avatar"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="9" r="5" fill="#0d3a66"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7" stroke="#0d3a66" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="10" cy="8.5" r="1" fill="#eaf6ff"/><circle cx="14" cy="8.5" r="1" fill="#eaf6ff"/></svg></div>
+      <div id="brief-facts-wrap"><ul id="brief-facts"></ul></div>
+    </div>
+    <div id="quiz-block">
+      <div id="quiz-progress">QUESTION 1 OF 1</div>
+      <div id="quiz-q">—</div>
+      <div id="quiz-opts"></div>
+      <div id="quiz-feedback">&nbsp;</div>
+      <div id="brief-actions">
+        <button class="btn ghost hidden" id="quiz-exit-btn" style="padding:9px 16px;font-size:12px;">Exit to Menu</button>
+        <button class="btn" id="brief-continue">Next Question</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ALL DONE / QUIZ RUSH RESULTS -->
+<div class="overlay hidden" id="done-overlay">
+  <div class="panel" id="done-card">
+    <h2 id="done-title">Survey Complete</h2>
+    <p id="done-msg">All worlds logged.</p>
+    <button class="btn" id="done-continue" style="margin-top:14px;">Continue</button>
+  </div>
+</div>
+
+<!-- CHALLENGE RESULTS -->
+<div class="overlay hidden" id="challenge-done-overlay">
+  <div class="panel" id="challenge-done-card">
+    <h2>Sector Defended</h2>
+    <p>Aliens destroyed: <b class="mono" id="chal-final-hits" style="color:var(--teal)">0</b> &nbsp;·&nbsp; Planets lost: <b class="mono" id="chal-final-lost" style="color:var(--danger)">0</b> &nbsp;·&nbsp; Score: <b class="mono" id="chal-final-score" style="color:var(--amber)">0</b></p>
+    <button class="btn" id="challenge-menu-btn" style="margin-top:14px;">Back to Menu</button>
+  </div>
+</div>
+
+<!-- CRASH -->
+<div class="overlay hidden" id="crash-overlay">
+  <div class="panel" id="crash-card">
+    <h2 id="crash-title">Mission Failed</h2>
+    <p id="crash-msg">ASTRA was lost.</p>
+    <button class="btn danger" id="crash-restart" style="margin-top:14px;">Restart Mission</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+function mkCanvas(w,h){ const c=document.createElement("canvas"); c.width=w; c.height=h; return {c, ctx:c.getContext("2d")}; }
+function rand(a,b){ return a+Math.random()*(b-a); }
+function clamp01(v){ return Math.max(0,Math.min(1,v)); }
+function shuffle(arr){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function shuffleQuiz(qd){
+  const idxs = qd.opts.map((_,i)=>i);
+  const s = shuffle(idxs);
+  return { q:qd.q, opts:s.map(i=>qd.opts[i]), correct:s.indexOf(qd.correct), planet:qd.planet };
+}
+
+/* ============================================================
+   VOICE ASSISTANT (Web Speech API) + GENERATED AUDIO (Web Audio API)
+   Both are synthesized in-browser — no external/licensed media files.
+   ============================================================ */
+let voiceMuted = false;
+function setCharacterTalking(on){
+  const el = document.getElementById("brief-avatar");
+  if(el) el.classList.toggle("talking", on);
+}
+function speak(text){
+  if(voiceMuted || !("speechSynthesis" in window)) return;
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.0; u.pitch = 1.0; u.volume = 1.0;
+    u.onstart = ()=>setCharacterTalking(true);
+    u.onend = ()=>setCharacterTalking(false);
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+let audioCtx=null, masterGain=null, sunGainNode=null, audioReady=false;
+function ensureAudio(){
+  if(audioReady) return;
+  try{
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    masterGain = audioCtx.createGain(); masterGain.gain.value = voiceMuted?0:0.45;
+    masterGain.connect(audioCtx.destination);
+    startMusic(); startSunDrone();
+    audioReady = true;
+  }catch(e){}
+}
+function startMusic(){
+  const musicGain = audioCtx.createGain(); musicGain.gain.value = 0.5; musicGain.connect(masterGain);
+  const filter = audioCtx.createBiquadFilter(); filter.type="lowpass"; filter.frequency.value=900; filter.connect(musicGain);
+  const freqs = [65.4, 98.0, 130.8, 164.8];
+  freqs.forEach((f,i)=>{
+    const osc = audioCtx.createOscillator(); osc.type = i%2===0?"sine":"triangle"; osc.frequency.value=f;
+    const g = audioCtx.createGain(); g.gain.value = 0.06;
+    osc.connect(g); g.connect(filter); osc.start();
+  });
+  const lfo = audioCtx.createOscillator(); lfo.frequency.value = 0.035;
+  const lfoGain = audioCtx.createGain(); lfoGain.gain.value = 400;
+  lfo.connect(lfoGain); lfoGain.connect(filter.frequency); lfo.start();
+}
+function startSunDrone(){
+  const bufferSize = audioCtx.sampleRate*2;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1);
+  const noise = audioCtx.createBufferSource(); noise.buffer=buffer; noise.loop=true;
+  const filter = audioCtx.createBiquadFilter(); filter.type="lowpass"; filter.frequency.value=220;
+  sunGainNode = audioCtx.createGain(); sunGainNode.gain.value = 0;
+  noise.connect(filter); filter.connect(sunGainNode); sunGainNode.connect(masterGain);
+  noise.start();
+}
+function updateSunDrone(distSurface){
+  if(!sunGainNode) return;
+  const t = clamp01(1 - distSurface/220);
+  sunGainNode.gain.setTargetAtTime(t*0.7, audioCtx.currentTime, 0.25);
+}
+function playBlip(freq, dur, type){
+  if(!audioReady) return;
+  const osc = audioCtx.createOscillator(); osc.type=type||"square"; osc.frequency.value=freq;
+  const g = audioCtx.createGain(); g.gain.value=0.12;
+  osc.connect(g); g.connect(masterGain);
+  osc.start();
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40,freq*0.4), audioCtx.currentTime+dur);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+dur);
+  osc.stop(audioCtx.currentTime+dur+0.02);
+}
+function playLaserSfx(){ playBlip(880, 0.11, "sawtooth"); }
+function playExplosionSfx(){
+  if(!audioReady) return;
+  const bufferSize = audioCtx.sampleRate*0.3;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2-1)*(1-i/bufferSize);
+  const noise = audioCtx.createBufferSource(); noise.buffer=buffer;
+  const g = audioCtx.createGain(); g.gain.value=0.25;
+  noise.connect(g); g.connect(masterGain); noise.start();
+}
+function toggleMute(){
+  voiceMuted = !voiceMuted;
+  if(masterGain) masterGain.gain.value = voiceMuted?0:0.45;
+  if(voiceMuted) speechSynthesis.cancel();
+  document.getElementById("mute-btn").textContent = voiceMuted?"🔇":"🔊";
+}
+document.getElementById("mute-btn").addEventListener("click", toggleMute);
+
+/* ============================================================
+   PROCEDURAL TEXTURES
+   ============================================================ */
+function rockyTexture(base1, base2, craterCol, w=512,h=256){
+  const {c,ctx}=mkCanvas(w,h);
+  const g=ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,base1); g.addColorStop(1,base2);
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<8000;i++){ ctx.fillStyle="rgba(255,255,255,"+(Math.random()*0.03).toFixed(3)+")"; ctx.fillRect(Math.random()*w, Math.random()*h, 1, 1); }
+  for(let i=0;i<140;i++){
+    const x=Math.random()*w, y=Math.random()*h, r=rand(2,16);
+    const grad=ctx.createRadialGradient(x-r*0.3,y-r*0.3,r*0.1,x,y,r);
+    grad.addColorStop(0, craterCol+"cc"); grad.addColorStop(0.7, craterCol+"55"); grad.addColorStop(1, craterCol+"00");
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+function earthTexture(w=512,h=256){
+  const {c,ctx}=mkCanvas(w,h);
+  const ocean=ctx.createLinearGradient(0,0,0,h);
+  ocean.addColorStop(0,"#0d3a66"); ocean.addColorStop(0.5,"#124f86"); ocean.addColorStop(1,"#0d3a66");
+  ctx.fillStyle=ocean; ctx.fillRect(0,0,w,h);
+  const landCols=["#3c6b35","#4c7a3d","#6b8f4e","#7a6a3f"];
+  for(let i=0;i<26;i++){
+    const cx=rand(0,w), cy=rand(h*0.15,h*0.85);
+    ctx.fillStyle = landCols[i%landCols.length];
+    ctx.beginPath();
+    const blobs = 7+Math.floor(Math.random()*5);
+    for(let b=0;b<blobs;b++){
+      const a=(b/blobs)*Math.PI*2, rr=rand(10,34);
+      const px=cx+Math.cos(a)*rr, py=cy+Math.sin(a)*rr*0.7;
+      if(b===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle="rgba(240,248,255,0.92)";
+  ctx.fillRect(0,0,w,h*0.06); ctx.fillRect(0,h*0.94,w,h*0.06);
+  return new THREE.CanvasTexture(c);
+}
+function cloudsTexture(w=512,h=256){
+  const {c,ctx}=mkCanvas(w,h);
+  ctx.clearRect(0,0,w,h);
+  for(let i=0;i<90;i++){
+    const x=Math.random()*w, y=rand(h*0.1,h*0.9), r=rand(14,46);
+    const grad=ctx.createRadialGradient(x,y,0,x,y,r);
+    grad.addColorStop(0,"rgba(255,255,255,0.55)"); grad.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.ellipse(x,y,r,r*0.5,0,0,Math.PI*2); ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+function bandedTexture(colors, w=512,h=256, spotColor=null){
+  const {c,ctx}=mkCanvas(w,h);
+  const bandH = h/colors.length;
+  for(let i=0;i<colors.length;i++){ ctx.fillStyle=colors[i]; ctx.fillRect(0,i*bandH,w,bandH+1); }
+  for(let i=0;i<70;i++){
+    const y=Math.random()*h;
+    ctx.strokeStyle="rgba(255,255,255,"+(Math.random()*0.06).toFixed(3)+")"; ctx.lineWidth=rand(1,3);
+    ctx.beginPath(); ctx.moveTo(0,y);
+    for(let x=0;x<=w;x+=32) ctx.lineTo(x, y+Math.sin(x*0.05+i)*6);
+    ctx.stroke();
+  }
+  if(spotColor){
+    const sx=w*0.62, sy=h*0.52, rx=w*0.09, ry=h*0.11;
+    const grad=ctx.createRadialGradient(sx,sy,0,sx,sy,rx);
+    grad.addColorStop(0, spotColor); grad.addColorStop(1, spotColor+"00");
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.ellipse(sx,sy,rx,ry,0,0,Math.PI*2); ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+function ringTexture(stops, w=256,h=32){
+  const {c,ctx}=mkCanvas(w,h);
+  const g=ctx.createLinearGradient(0,0,w,0);
+  stops.forEach(s=>g.addColorStop(s.at, s.col));
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<w;i+=rand(2,5)){ ctx.fillStyle="rgba(0,0,0,"+(Math.random()*0.12).toFixed(2)+")"; ctx.fillRect(i,0,1,h); }
+  return new THREE.CanvasTexture(c);
+}
+function sunTexture(w=512,h=256){
+  const {c,ctx}=mkCanvas(w,h);
+  const g=ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,"#fff2b0"); g.addColorStop(0.5,"#ffcf5c"); g.addColorStop(1,"#ff9c3c");
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<500;i++){ const x=Math.random()*w,y=Math.random()*h,r=rand(3,10); ctx.fillStyle="rgba(255,255,255,"+(Math.random()*0.08).toFixed(3)+")"; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); }
+  for(let i=0;i<10;i++){ const x=Math.random()*w,y=Math.random()*h,r=rand(8,22); ctx.fillStyle="rgba(180,80,10,0.18)"; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); }
+  return new THREE.CanvasTexture(c);
+}
+function glowTexture(colorHex){
+  const {c,ctx}=mkCanvas(128,128);
+  const g=ctx.createRadialGradient(64,64,0,64,64,64);
+  const col="#"+colorHex.toString(16).padStart(6,"0");
+  g.addColorStop(0,col+"ff"); g.addColorStop(0.35,col+"88"); g.addColorStop(1,col+"00");
+  ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+function starfieldSkyTexture(w=1536,h=768){
+  const {c,ctx}=mkCanvas(w,h);
+  ctx.fillStyle="#03050c"; ctx.fillRect(0,0,w,h);
+  const nebulas=["rgba(80,60,140,0.12)","rgba(30,90,120,0.12)","rgba(120,50,90,0.10)","rgba(50,70,140,0.09)"];
+  for(let n=0;n<5;n++){
+    const x=rand(0,w), y=rand(0,h), r=rand(200,420);
+    const grad=ctx.createRadialGradient(x,y,0,x,y,r);
+    grad.addColorStop(0, nebulas[n%nebulas.length]); grad.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+  // faint distant galaxy band
+  ctx.save(); ctx.translate(w*0.5,h*0.5); ctx.rotate(-0.35);
+  const bandGrad = ctx.createLinearGradient(-w*0.6,0,w*0.6,0);
+  bandGrad.addColorStop(0,"rgba(180,190,230,0)"); bandGrad.addColorStop(0.5,"rgba(200,210,240,0.07)"); bandGrad.addColorStop(1,"rgba(180,190,230,0)");
+  ctx.fillStyle=bandGrad; ctx.fillRect(-w*0.6,-h*0.09,w*1.2,h*0.18);
+  ctx.restore();
+  for(let i=0;i<3200;i++){
+    const x=Math.random()*w, y=Math.random()*h, b=Math.random();
+    ctx.fillStyle = b>0.93?"rgba(255,255,255,0.95)":(b>0.6?"rgba(200,215,255,0.6)":"rgba(150,170,210,0.32)");
+    const s=b>0.93?1.7:1; ctx.fillRect(x,y,s,s);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+/* ============================================================
+   PLANET DATA
+   ============================================================ */
+const PLANET_DATA = [
+  { key:"mercury", name:"Mercury", radius:4.2, dist:95, angle:8, rot:0.12,
+    tex:()=>rockyTexture("#8f8579","#5c534a","#2b2621"),
+    facts:["Mercury is the smallest planet and the closest to the Sun, orbiting at about 57.9 million km (0.39 AU).",
+      "A single day on Mercury lasts about 176 Earth days — longer than its own 88-day year.",
+      "With almost no atmosphere, its surface swings between roughly 430°C and -180°C."],
+    quizzes:[
+      { q:"Roughly how far is Mercury from the Sun?", opts:["57.9 million km (0.39 AU)","149.6 million km (1 AU)","778 million km (5.2 AU)","4.5 billion km (30 AU)"], correct:0 },
+      { q:"Mercury's surface gravity is about:", opts:["3.7 m/s²","9.8 m/s²","24.8 m/s²","1.6 m/s²"], correct:0 },
+      { q:"Why does Mercury have such extreme temperature swings?", opts:["It has almost no atmosphere to trap or spread heat","It is covered in ice","It has too many moons","It spins the fastest of all planets"], correct:0 }
+    ] },
+  { key:"venus", name:"Venus", radius:6.0, dist:135, angle:24, rot:0.03,
+    tex:()=>bandedTexture(["#e8c98a","#e0b979","#d9ab68","#e0b979","#e8c98a"], 512,256, null),
+    facts:["Venus is the hottest planet in the solar system, with surface temperatures near 465°C.",
+      "A thick carbon-dioxide atmosphere traps heat in a runaway greenhouse effect.",
+      "It orbits the Sun at about 108.2 million km (0.72 AU) and spins backwards compared to most planets."],
+    quizzes:[
+      { q:"Why is Venus hotter than Mercury despite being farther from the Sun?", opts:["Its thick CO2 atmosphere traps heat via the greenhouse effect","It is made of lava","It has two suns","It spins the fastest of all planets"], correct:0 },
+      { q:"Venus's average distance from the Sun is about:", opts:["108.2 million km (0.72 AU)","57.9 million km (0.39 AU)","227.9 million km (1.52 AU)","1.43 billion km (9.5 AU)"], correct:0 },
+      { q:"Compared to Earth, Venus rotates:", opts:["Backwards, and its day is longer than its year","Twice as fast","Exactly the same way","Not at all"], correct:0 }
+    ] },
+  { key:"earth", name:"Earth", radius:6.4, dist:175, angle:42, rot:0.25,
+    tex:()=>earthTexture(), clouds:true,
+    facts:["Earth is the only known planet with liquid water covering most of its surface and life of any kind.",
+      "It orbits the Sun at about 149.6 million km — the distance astronomers call 1 Astronomical Unit (AU).",
+      "The Moon orbits Earth at an average distance of about 384,400 km, and surface gravity here is 9.8 m/s²."],
+    quizzes:[
+      { q:"Earth's average distance from the Sun (1 AU) is about:", opts:["149.6 million km","57.9 million km","778 million km","4.5 billion km"], correct:0 },
+      { q:"The average distance from Earth to the Moon is about:", opts:["384,400 km","1.4 million km","12,700 km","57.9 million km"], correct:0 },
+      { q:"Earth's surface gravity is approximately:", opts:["9.8 m/s²","3.7 m/s²","24.8 m/s²","1.6 m/s²"], correct:0 }
+    ] },
+  { key:"mars", name:"Mars", radius:4.8, dist:220, angle:58, rot:0.24,
+    tex:()=>rockyTexture("#c1602f","#8a3c1e","#4a2010"),
+    facts:["Mars gets its red colour from iron oxide (rust) covering its surface, and orbits at about 227.9 million km (1.52 AU).",
+      "It hosts Olympus Mons, the tallest volcano, and Valles Marineris, the largest canyon in the solar system.",
+      "Mars has two small moons, Phobos and Deimos, and surface gravity of about 3.71 m/s² — roughly a third of Earth's."],
+    quizzes:[
+      { q:"What gives Mars its distinctive red colour?", opts:["Iron oxide (rust) on its surface","A red atmosphere","Reflected light from its moons","Frozen carbon dioxide"], correct:0 },
+      { q:"How many moons does Mars have?", opts:["2 (Phobos and Deimos)","0","1 (like Earth)","14"], correct:0 },
+      { q:"Mars orbits the Sun at roughly:", opts:["227.9 million km (1.52 AU)","149.6 million km (1 AU)","778 million km (5.2 AU)","108.2 million km (0.72 AU)"], correct:0 }
+    ] },
+  { key:"jupiter", name:"Jupiter", radius:15, dist:330, angle:88, rot:0.5,
+    tex:()=>bandedTexture(["#d9c0a0","#c9a878","#e0c9a8","#b89468","#d9c0a0","#c9a878"], 512,256, "#c1502e"),
+    facts:["Jupiter is the largest planet — a gas giant more massive than every other planet combined — orbiting at about 778 million km (5.2 AU).",
+      "The Great Red Spot is a storm larger than Earth that has raged for centuries.",
+      "It has more than 90 known moons and a surface gravity of about 24.8 m/s², the strongest pull of any planet."],
+    quizzes:[
+      { q:"What is Jupiter's Great Red Spot?", opts:["A giant storm larger than Earth","A volcanic crater","An impact site","A frozen lake"], correct:0 },
+      { q:"Jupiter's gravity, compared to Earth's 9.8 m/s², is about:", opts:["24.8 m/s² — much stronger","3.7 m/s² — much weaker","9.8 m/s² — the same","1.6 m/s² — much weaker"], correct:0 },
+      { q:"Roughly how far is Jupiter from the Sun?", opts:["778 million km (5.2 AU)","227.9 million km (1.52 AU)","1.43 billion km (9.5 AU)","149.6 million km (1 AU)"], correct:0 }
+    ] },
+  { key:"saturn", name:"Saturn", radius:13, dist:410, angle:112, rot:0.46, hasRing:true,
+    tex:()=>bandedTexture(["#e8d9ae","#dfcb9a","#e8d9ae","#d4c08a","#e8d9ae"], 512,256, null),
+    facts:["Saturn's spectacular rings are made of countless chunks of ice and rock, and the planet orbits at about 1.43 billion km (9.5 AU).",
+      "It is the least dense planet in the solar system — it would float in a large enough tub of water.",
+      "Its largest moon, Titan, has a thick atmosphere and lakes of liquid methane."],
+    quizzes:[
+      { q:"What are Saturn's rings mostly made of?", opts:["Ice and rock particles","Solid gold dust","Liquid hydrogen","Frozen oxygen"], correct:0 },
+      { q:"Saturn's largest moon, known for its thick atmosphere, is:", opts:["Titan","Titania","Europa","Triton"], correct:0 },
+      { q:"Roughly how far is Saturn from the Sun?", opts:["1.43 billion km (9.5 AU)","778 million km (5.2 AU)","2.87 billion km (19.8 AU)","4.5 billion km (30 AU)"], correct:0 }
+    ] },
+  { key:"uranus", name:"Uranus", radius:9.5, dist:470, angle:134, rot:0.3, hasRing:true, tilt:true,
+    tex:()=>bandedTexture(["#a9dede","#9ed4d4","#b3e3e3","#9ed4d4"], 512,256, null),
+    facts:["Uranus is an ice giant that rotates almost completely on its side, with a tilt of about 98 degrees.",
+      "Its pale blue-green colour comes from methane in its atmosphere absorbing red light.",
+      "It orbits the Sun at about 2.87 billion km (19.8 AU) and has a faint set of rings, discovered only in 1977."],
+    quizzes:[
+      { q:"What is unusual about the way Uranus rotates?", opts:["It spins almost on its side, tilted about 98°","It doesn't rotate at all","It rotates faster than Jupiter","It wobbles with no fixed axis"], correct:0 },
+      { q:"Uranus's blue-green colour comes from:", opts:["Methane in its atmosphere","Liquid water oceans","Copper deposits","Reflected sunlight from Neptune"], correct:0 },
+      { q:"Roughly how far is Uranus from the Sun?", opts:["2.87 billion km (19.8 AU)","1.43 billion km (9.5 AU)","4.5 billion km (30 AU)","778 million km (5.2 AU)"], correct:0 }
+    ] },
+  { key:"neptune", name:"Neptune", radius:9.2, dist:525, angle:150, rot:0.32,
+    tex:()=>bandedTexture(["#3a5fc4","#3453ad","#4166d9","#3453ad"], 512,256, "#2c46a0"),
+    facts:["Neptune is the farthest known planet from the Sun, orbiting at about 4.5 billion km (30.1 AU).",
+      "It is the windiest planet, with storms measured over 2,000 km/h.",
+      "It was the first planet found by mathematical prediction, before it was ever directly observed."],
+    quizzes:[
+      { q:"How was Neptune first discovered?", opts:["By mathematical prediction, before direct observation","By chance through a backyard telescope","By a passing space probe","By tracking its rings"], correct:0 },
+      { q:"Neptune is known for having the solar system's:", opts:["Strongest winds","Largest volcano","Biggest moon","Hottest surface"], correct:0 },
+      { q:"Roughly how far is Neptune from the Sun?", opts:["4.5 billion km (30.1 AU)","2.87 billion km (19.8 AU)","1.43 billion km (9.5 AU)","778 million km (5.2 AU)"], correct:0 }
+    ] }
+];
+const ALL_QUIZ = [];
+PLANET_DATA.forEach(pd=> pd.quizzes.forEach(q=> ALL_QUIZ.push(Object.assign({planet:pd.name}, q))));
+
+/* ============================================================
+   WORLD SCALE — change DIST_SCALE to make space bigger or smaller
+   ============================================================ */
+const DIST_SCALE = 20;    // how much farther apart the planets are (originally 1)
+const SIZE_SCALE = 2.5;   // planets are bigger so they stay visible from far away
+PLANET_DATA.forEach(pd=>{ pd.dist = Math.round(pd.dist*DIST_SCALE); pd.radius = pd.radius*SIZE_SCALE; });
+const SUN_RADIUS = 160;
+const MAX_PLANET_DIST = Math.max(...PLANET_DATA.map(p=>p.dist));
+const WORLD_LIMIT = MAX_PLANET_DIST + 2500;
+const MARS_D = PLANET_DATA.find(p=>p.key==="mars").dist, JUP_D = PLANET_DATA.find(p=>p.key==="jupiter").dist;
+const BELT_MIN = MARS_D + (JUP_D-MARS_D)*0.36, BELT_MAX = MARS_D + (JUP_D-MARS_D)*0.75;
+
+/* ============================================================
+   SHIP TIERS
+   ============================================================ */
+const SHIP_TIERS = [
+  { name:"Voyager I", tag:"TIER 1 — TRAINER", accent:0x46e0c4, hull:0xc7cdd6, stats:{speed:0.55, handling:0.5, durability:0.5},
+    phys:{accel:24, accelBoost:46, maxSpeed:56, maxSpeedBoost:96, yaw:1.6, pitch:1.3, roll:1.8} },
+  { name:"Falcon-X Scout", tag:"TIER 2 — SCOUT", accent:0xffb648, hull:0xd6d2c9, stats:{speed:0.65, handling:0.6, durability:0.55},
+    phys:{accel:28, accelBoost:55, maxSpeed:66, maxSpeedBoost:112, yaw:1.8, pitch:1.45, roll:2.0} },
+  { name:"Nebula Ranger", tag:"TIER 3 — RANGER", accent:0x6ab4ff, hull:0xb9c2cf, stats:{speed:0.75, handling:0.72, durability:0.62},
+    phys:{accel:33, accelBoost:65, maxSpeed:78, maxSpeedBoost:130, yaw:2.0, pitch:1.6, roll:2.2} },
+  { name:"Vanguard Interceptor", tag:"TIER 4 — INTERCEPTOR", accent:0xff5f5f, hull:0x8b93a0, stats:{speed:0.86, handling:0.82, durability:0.75},
+    phys:{accel:39, accelBoost:78, maxSpeed:92, maxSpeedBoost:152, yaw:2.25, pitch:1.8, roll:2.5} },
+  { name:"Helios Prime", tag:"TIER 5 — FLAGSHIP", accent:0xffe08a, hull:0xf1eadb, stats:{speed:1.0, handling:0.95, durability:0.9},
+    phys:{accel:47, accelBoost:94, maxSpeed:108, maxSpeedBoost:178, yaw:2.5, pitch:2.0, roll:2.8} }
+];
+function shipIconSVG(tier, idx){
+  const hex = "#"+tier.accent.toString(16).padStart(6,"0");
+  const hullHex = "#"+tier.hull.toString(16).padStart(6,"0");
+  const reach = 32+idx*5;
+  const canard = idx>=3 ? `<path d="M${50-9-idx} ${28-idx} L${50-21-idx*2} ${18-idx} L${50-11-idx} ${26-idx} Z" fill="${hullHex}"/><path d="M${50+9+idx} ${28-idx} L${50+21+idx*2} ${18-idx} L${50+11+idx} ${26-idx} Z" fill="${hullHex}"/>` : "";
+  return `<svg viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg">
+    <path d="M${50-6-idx} 30 L${50-reach} ${48+idx*2} L${50-15-idx*2} ${39+idx} Z" fill="${hullHex}"/>
+    <path d="M${50+6+idx} 30 L${50+reach} ${48+idx*2} L${50+15+idx*2} ${39+idx} Z" fill="${hullHex}"/>
+    <path d="M${50-6-idx} 30 L${50-reach} ${48+idx*2} L${50-15-idx*2} ${39+idx} Z" fill="none" stroke="${hex}" stroke-width="1.1" opacity="0.75"/>
+    <path d="M${50+6+idx} 30 L${50+reach} ${48+idx*2} L${50+15+idx*2} ${39+idx} Z" fill="none" stroke="${hex}" stroke-width="1.1" opacity="0.75"/>
+    <path d="M50 8 L${50-8-idx} 34 L50 30 L${50+8+idx} 34 Z" fill="${hullHex}"/>
+    ${canard}
+    <circle cx="50" cy="19" r="${3+idx*0.4}" fill="${hex}" opacity="0.9"/>
+    <rect x="${50-2.2}" y="44" width="4.4" height="${9+idx}" fill="${hex}" opacity="0.85"/>
+    <circle cx="50" cy="${52+idx}" r="2.6" fill="${hex}"/>
+  </svg>`;
+}
+function buildShip(tierIdx){
+  const tier = SHIP_TIERS[tierIdx];
+  const group = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({ color: tier.hull, metalness:0.5, roughness:0.3 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: tier.accent, emissive: tier.accent, emissiveIntensity:0.35, metalness:0.2, roughness:0.4 });
+  const glassMat = new THREE.MeshStandardMaterial({ color:0x0d1b28, emissive: tier.accent, emissiveIntensity:0.18, metalness:0.1, roughness:0.15, transparent:true, opacity:0.88 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: tier.hull, metalness:0.5, roughness:0.3, side:THREE.DoubleSide });
+  const scale = 1 + tierIdx*0.06;
+  const segs = 10+tierIdx*2;
+
+  // tapered fuselage: pointed nose -> forward hull -> aft hull -> tail taper into engines
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.72*scale,1.8*scale,segs), hullMat);
+  nose.rotation.x = -Math.PI/2; nose.position.z = -2.4*scale; group.add(nose);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.0*scale,0.72*scale,3.0*scale,segs), hullMat);
+  body.rotation.x = Math.PI/2; body.position.z = -0.5*scale; group.add(body);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.78*scale,1.0*scale,1.6*scale,segs), hullMat);
+  tail.rotation.x = Math.PI/2; tail.position.z = 1.5*scale; group.add(tail);
+  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.02*scale,1.02*scale,0.28*scale,segs), accentMat);
+  stripe.rotation.x = Math.PI/2; stripe.position.z = 0.6*scale; group.add(stripe);
+
+  // cockpit canopy
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.5*scale,14,12), glassMat);
+  canopy.scale.set(0.62,0.58,1.15);
+  canopy.position.set(0,0.45*scale,-1.5*scale);
+  group.add(canopy);
+
+  // swept delta wings (mirrored, sweeping back toward the engines instead of jutting straight out)
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0,-0.4*scale);
+  wingShape.lineTo(0,1.1*scale);
+  wingShape.lineTo(2.5*scale+tierIdx*0.28,2.15*scale+tierIdx*0.18);
+  wingShape.lineTo(2.5*scale+tierIdx*0.28,1.35*scale+tierIdx*0.12);
+  wingShape.closePath();
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth:0.14*scale, bevelEnabled:false });
+  const wingL = new THREE.Mesh(wingGeo, wingMat);
+  wingL.rotation.x = Math.PI/2; wingL.position.set(-0.85*scale,0.05*scale,0.3*scale);
+  group.add(wingL);
+  const wingR = new THREE.Mesh(wingGeo, wingMat);
+  wingR.rotation.x = Math.PI/2; wingR.scale.x = -1; wingR.position.set(0.85*scale,0.05*scale,0.3*scale);
+  group.add(wingR);
+
+  const tipSpan = 0.85*scale + 2.5*scale+tierIdx*0.28;
+  const finGeo = new THREE.BoxGeometry(0.1*scale,0.5*scale,0.85*scale);
+  const finL = new THREE.Mesh(finGeo, accentMat);
+  finL.position.set(-tipSpan,0.32*scale,1.85*scale+tierIdx*0.18); finL.rotation.x = -0.35;
+  group.add(finL);
+  const finR = finL.clone(); finR.position.x = tipSpan; group.add(finR);
+
+  // dorsal stabilizer
+  const dorsal = new THREE.Mesh(new THREE.BoxGeometry(0.14*scale,1.15*scale,1.4*scale), hullMat);
+  dorsal.position.set(0,0.85*scale,1.5*scale); dorsal.rotation.x = -0.35; group.add(dorsal);
+  const dorsalAccent = new THREE.Mesh(new THREE.BoxGeometry(0.16*scale,0.22*scale,1.4*scale), accentMat);
+  dorsalAccent.position.set(0,0.3*scale,1.5*scale); dorsalAccent.rotation.x = -0.35; group.add(dorsalAccent);
+
+  // forward canards on the higher tiers, for greebling that reads as "fighter" not "antenna array"
+  if(tierIdx>=3){
+    const canardGeo = new THREE.BoxGeometry(1.05*scale,0.09*scale,0.48*scale);
+    const canardL = new THREE.Mesh(canardGeo, hullMat);
+    canardL.position.set(-0.7*scale,-0.05*scale,-1.6*scale); canardL.rotation.y = 0.35;
+    group.add(canardL);
+    const canardR = canardL.clone(); canardR.position.x = 0.7*scale; canardR.rotation.y = -0.35;
+    group.add(canardR);
+  }
+
+  // engine pods with thruster rings + glow
+  const engineCount = tierIdx>=4 ? 3 : (tierIdx>=2?2:1);
+  const engineGlows = [];
+  for(let i=0;i<engineCount;i++){
+    const spread=(i-(engineCount-1)/2)*0.85*scale;
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.3*scale,0.34*scale,0.9*scale,10), hullMat);
+    pod.rotation.x = Math.PI/2; pod.position.set(spread,-0.1*scale,1.9*scale); group.add(pod);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32*scale,0.05*scale,8,16), accentMat);
+    ring.position.set(spread,-0.1*scale,2.35*scale); group.add(ring);
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(tier.accent), transparent:true, depthWrite:false }));
+    glow.position.set(spread,-0.1*scale,2.5*scale); glow.scale.set(1.2*scale,1.2*scale,1);
+    group.add(glow); engineGlows.push(glow);
+  }
+  return { group, engineGlows, phys: tier.phys, collisionRadius: 1.8*scale, accent: tier.accent };
+}
+
+/* ============================================================
+   ALIEN INVADER BUILDER (Combat Challenge)
+   ============================================================ */
+function buildAlienMesh(){
+  const group = new THREE.Group();
+  const coreMat = new THREE.MeshStandardMaterial({ color:0x3a1f4a, emissive:0x1a0d24, roughness:0.6, metalness:0.3 });
+  const spikeMat = new THREE.MeshStandardMaterial({ color:0x241030, roughness:0.7 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color:0xff3355 });
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.8,0), coreMat);
+  group.add(core);
+  for(let i=0;i<6;i++){
+    const dir = new THREE.Vector3(rand(-1,1),rand(-1,1),rand(-1,1)).normalize();
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.35, rand(1.2,2.2), 6), spikeMat);
+    spike.position.copy(dir.clone().multiplyScalar(1.6));
+    spike.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir);
+    group.add(spike);
+  }
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.4,10,10), eyeMat);
+  eye.position.set(0,0,-1.9);
+  group.add(eye);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(0xff3355), transparent:true, depthWrite:false }));
+  glow.position.copy(eye.position); glow.scale.set(2.2,2.2,1);
+  group.add(glow);
+  return group;
+}
+
+/* ============================================================
+   SCENE SETUP
+   ============================================================ */
+const wrap = document.getElementById("canvas-wrap");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.5, 60000);
+const renderer = new THREE.WebGLRenderer({ antialias:true, logarithmicDepthBuffer:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+wrap.appendChild(renderer.domElement);
+window.addEventListener("resize", ()=>{ camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+scene.add(new THREE.AmbientLight(0x2a3346, 1.0));
+const sunLight = new THREE.PointLight(0xfff4d6, 2.4, 0, 0);
+scene.add(sunLight);
+
+const sky = new THREE.Mesh(new THREE.SphereGeometry(2600,40,40), new THREE.MeshBasicMaterial({ map: starfieldSkyTexture(), side: THREE.BackSide, depthTest:false, depthWrite:false }));
+sky.renderOrder = -1000; sky.frustumCulled = false;
+scene.add(sky);
+const brightStars = (function buildBrightStars(){
+  const geo=new THREE.BufferGeometry(); const N=2200; const pos=new Float32Array(N*3);
+  for(let i=0;i<N;i++){ const r=1000+Math.random()*1400, theta=Math.random()*Math.PI*2, phi=Math.acos((Math.random()*2)-1);
+    pos[i*3]=r*Math.sin(phi)*Math.cos(theta); pos[i*3+1]=r*Math.cos(phi); pos[i*3+2]=r*Math.sin(phi)*Math.sin(theta); }
+  geo.setAttribute("position", new THREE.BufferAttribute(pos,3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color:0xc9d6f0, size:1.7, sizeAttenuation:true, depthTest:false, depthWrite:false }));
+  pts.renderOrder = -999; pts.frustumCulled = false; scene.add(pts); return pts;
+})();
+
+const sunGroup = new THREE.Group();
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(SUN_RADIUS,48,48), new THREE.MeshBasicMaterial({ map:sunTexture() }));
+sunGroup.add(sunMesh);
+const sunGlow1 = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(0xffd98a), transparent:true, depthWrite:false })); sunGlow1.scale.set(SUN_RADIUS*6,SUN_RADIUS*6,1); sunGroup.add(sunGlow1);
+const sunGlow2 = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(0xff8a3c), transparent:true, depthWrite:false, opacity:0.6 })); sunGlow2.scale.set(SUN_RADIUS*10,SUN_RADIUS*10,1); sunGroup.add(sunGlow2);
+scene.add(sunGroup); sunLight.position.set(0,0,0);
+
+const labelsLayer = document.getElementById("labels-layer");
+const planets = [];
+const PAD_DIR = new THREE.Vector3(0.35,0.82,0.45).normalize();
+
+PLANET_DATA.forEach(pd=>{
+  const rad=THREE.MathUtils.degToRad(pd.angle);
+  const x=Math.cos(rad)*pd.dist, z=Math.sin(rad)*pd.dist;
+  const planetGroup = new THREE.Group();
+  planetGroup.position.set(x,0,z);
+  if(pd.tilt) planetGroup.rotation.z = THREE.MathUtils.degToRad(98);
+  scene.add(planetGroup);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(pd.radius,48,48), new THREE.MeshStandardMaterial({ map: pd.tex(), roughness:0.9, metalness:0.03 }));
+  planetGroup.add(mesh);
+  if(pd.clouds){
+    const cloudMesh = new THREE.Mesh(new THREE.SphereGeometry(pd.radius*1.015,40,40), new THREE.MeshStandardMaterial({ map: cloudsTexture(), transparent:true, opacity:0.75, roughness:1 }));
+    planetGroup.add(cloudMesh); mesh.userData.cloudMesh = cloudMesh;
+  }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(pd.dist-Math.max(0.4,pd.dist*0.0012), pd.dist+Math.max(0.4,pd.dist*0.0012), 256), new THREE.MeshBasicMaterial({ color:0x293a54, side:THREE.DoubleSide, transparent:true, opacity:0.3 }));
+  ring.rotation.x = Math.PI/2; scene.add(ring);
+  if(pd.hasRing){
+    const rTex = pd.key==="saturn"
+      ? ringTexture([{at:0,col:"#d8c496"},{at:0.3,col:"#c9ad78"},{at:0.55,col:"#e2d0a4"},{at:0.8,col:"#b89a68"},{at:1,col:"#d8c496"}])
+      : ringTexture([{at:0,col:"#9fdada"},{at:0.5,col:"#bfe8e8"},{at:1,col:"#9fdada"}]);
+    const pRing = new THREE.Mesh(new THREE.RingGeometry(pd.radius*1.35, pd.radius*(pd.key==="saturn"?2.3:1.9), 80),
+      new THREE.MeshBasicMaterial({ map:rTex, side:THREE.DoubleSide, transparent:true, opacity:pd.key==="saturn"?0.9:0.55 }));
+    pRing.rotation.x = Math.PI/2.4; planetGroup.add(pRing);
+  }
+  const padLocal = PAD_DIR.clone().multiplyScalar(pd.radius*1.001);
+  const padGroup = new THREE.Group();
+  padGroup.position.copy(padLocal);
+  padGroup.quaternion.copy(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), PAD_DIR));
+  const padRing = new THREE.Mesh(new THREE.TorusGeometry(pd.radius*0.22, pd.radius*0.02, 8, 28), new THREE.MeshBasicMaterial({ color:0x46e0c4 }));
+  padRing.rotation.x = Math.PI/2; padGroup.add(padRing);
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(pd.radius*0.02,pd.radius*0.02,pd.radius*0.5,6), new THREE.MeshBasicMaterial({ color:0x46e0c4 }));
+  beacon.position.y = pd.radius*0.25; padGroup.add(beacon);
+  mesh.add(padGroup);
+  const label = document.createElement("div"); label.className="body-label"; label.textContent=pd.name; labelsLayer.appendChild(label);
+  planets.push({ data:pd, group:planetGroup, mesh, padGroup, label, visited:false });
+});
+
+/* ---------- asteroid belt (hazard, also shootable) ---------- */
+const asteroidTex = rockyTexture("#7d7367","#4a443c","#22201c");
+const asteroidMat = new THREE.MeshStandardMaterial({ map: asteroidTex, roughness:1, metalness:0.05 });
+const asteroids = [];
+function makeAsteroidMesh(baseR){
+  const geo = new THREE.IcosahedronGeometry(baseR, 1);
+  const posAttr = geo.attributes.position;
+  for(let i=0;i<posAttr.count;i++){
+    const v = new THREE.Vector3().fromBufferAttribute(posAttr,i);
+    const n = v.clone().normalize();
+    v.addScaledVector(n, (Math.random()-0.5)*baseR*0.55);
+    posAttr.setXYZ(i, v.x,v.y,v.z);
+  }
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, asteroidMat);
+}
+function spawnAsteroid(dist, spreadY, sizeMin, sizeMax){
+  const baseR = rand(sizeMin, sizeMax);
+  const m = makeAsteroidMesh(baseR);
+  const a = Math.random()*Math.PI*2;
+  m.position.set(Math.cos(a)*dist, (Math.random()-0.5)*spreadY, Math.sin(a)*dist);
+  m.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
+  scene.add(m);
+  asteroids.push({ mesh:m, radius:baseR*1.15, spin:new THREE.Vector3(rand(-0.3,0.3),rand(-0.3,0.3),rand(-0.3,0.3)) });
+}
+function spawnBeltAsteroid(){ spawnAsteroid(BELT_MIN+Math.random()*(BELT_MAX-BELT_MIN), 90, 2.4, 7); }
+function spawnLooseAsteroid(){ spawnAsteroid(900+Math.random()*(MAX_PLANET_DIST-900), 200, 1.6, 4.5); }
+function respawnAsteroid(){ if(Math.random()<0.8) spawnBeltAsteroid(); else spawnLooseAsteroid(); }
+for(let i=0;i<520;i++) spawnBeltAsteroid();
+for(let i=0;i<70;i++) spawnLooseAsteroid();
+
+/* ---------- space dust: gives a sense of speed across the long gaps ---------- */
+const DUST_N = 1500, DUST_BOX = 400;
+const dustPos = new Float32Array(DUST_N*3), dustBase = new Float32Array(DUST_N*3);
+for(let i=0;i<DUST_N*3;i++) dustBase[i] = (Math.random()*2-1)*DUST_BOX;
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos,3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color:0xbfd3ff, size:2, sizeAttenuation:false, transparent:true, opacity:0.55, depthWrite:false }));
+dust.frustumCulled = false; dust.visible = false; scene.add(dust);
+function updateDust(){
+  if(!ship){ dust.visible = false; return; }
+  dust.visible = true;
+  const sx=ship.position.x, sy=ship.position.y, sz=ship.position.z, S=DUST_BOX*2;
+  for(let i=0;i<DUST_N;i++){
+    const j=i*3;
+    let dx=dustBase[j]-sx, dy=dustBase[j+1]-sy, dz=dustBase[j+2]-sz;
+    dx -= S*Math.round(dx/S); dy -= S*Math.round(dy/S); dz -= S*Math.round(dz/S);
+    dustPos[j]=sx+dx; dustPos[j+1]=sy+dy; dustPos[j+2]=sz+dz;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+}
+
+/* ============================================================
+   LASER COMBAT + TRAIL + EXPLOSIONS
+   ============================================================ */
+const lasers = [];
+const explosions = [];
+const trailParticles = [];
+let fireCooldown = 0, trailTimer = 0;
+const FIRE_COOLDOWN = 0.16, LASER_SPEED = 240, LASER_LIFE = 1.3;
+
+function fireLaser(){
+  if(!ship || flightState==="landed" || paused || fireCooldown>0) return;
+  fireCooldown = FIRE_COOLDOWN;
+  ensureAudio(); playLaserSfx();
+  if(gameMode==="tutorial") tutorialFireFlag = true;
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(ship.quaternion);
+  const accentHex = shipRig ? shipRig.accent : 0x46e0c4;
+  [-0.9,0.9].forEach(sideOffset=>{
+    const start = ship.position.clone()
+      .addScaledVector(new THREE.Vector3(1,0,0).applyQuaternion(ship.quaternion), sideOffset)
+      .addScaledVector(dir, 2.2);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,2.0,6), new THREE.MeshBasicMaterial({ color: accentHex }));
+    mesh.position.copy(start);
+    mesh.quaternion.copy(ship.quaternion);
+    mesh.rotateX(Math.PI/2);
+    scene.add(mesh);
+    lasers.push({ mesh, dir:dir.clone(), life:LASER_LIFE });
+  });
+}
+function spawnExplosion(pos, colorHex){
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(colorHex), transparent:true, depthWrite:false }));
+  spr.position.copy(pos); spr.scale.set(1,1,1);
+  scene.add(spr);
+  explosions.push({ mesh:spr, life:0.4, maxLife:0.4 });
+  playExplosionSfx();
+}
+function spawnTrail(){
+  if(!ship || !shipRig) return;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(shipRig.accent), transparent:true, depthWrite:false }));
+  spr.position.copy(ship.position.clone().addScaledVector(new THREE.Vector3(0,0,1).applyQuaternion(ship.quaternion), 2.2));
+  spr.scale.set(0.7,0.7,1);
+  scene.add(spr);
+  trailParticles.push({ mesh:spr, life:0.45, maxLife:0.45 });
+  if(trailParticles.length>60){ const old=trailParticles.shift(); scene.remove(old.mesh); }
+}
+function updateLasersAndFx(dt){
+  fireCooldown = Math.max(0, fireCooldown-dt);
+  for(let i=lasers.length-1;i>=0;i--){
+    const L = lasers[i];
+    L.mesh.position.addScaledVector(L.dir, LASER_SPEED*dt);
+    L.life -= dt;
+    let hit = false;
+    for(let j=asteroids.length-1;j>=0;j--){
+      const a = asteroids[j];
+      if(L.mesh.position.distanceTo(a.mesh.position) < a.radius+0.6){
+        spawnExplosion(a.mesh.position, 0xffb648);
+        scene.remove(a.mesh); asteroids.splice(j,1);
+        score += 25; scoreVal.textContent = score;
+        setTimeout(respawnAsteroid, 4000);
+        hit = true; break;
+      }
+    }
+    if(!hit && gameMode==="challenge"){
+      for(let j=aliens.length-1;j>=0;j--){
+        const al = aliens[j];
+        if(L.mesh.position.distanceTo(al.mesh.position) < 3.0){
+          spawnExplosion(al.mesh.position, 0x9d5cff);
+          scene.remove(al.mesh); aliens.splice(j,1);
+          challenge.destroyed++; score += 150; scoreVal.textContent = score;
+          document.getElementById("chal-hits").textContent = challenge.destroyed;
+          spawnAlien();
+          hit = true; break;
+        }
+      }
+    }
+    if(hit || L.life<=0){ scene.remove(L.mesh); lasers.splice(i,1); }
+  }
+  for(let i=explosions.length-1;i>=0;i--){
+    const E = explosions[i]; E.life -= dt;
+    const t = 1-(E.life/E.maxLife);
+    E.mesh.scale.setScalar(1+t*3);
+    E.mesh.material.opacity = Math.max(0,1-t);
+    if(E.life<=0){ scene.remove(E.mesh); explosions.splice(i,1); }
+  }
+  for(let i=trailParticles.length-1;i>=0;i--){
+    const T = trailParticles[i]; T.life -= dt;
+    const t = 1-(T.life/T.maxLife);
+    T.mesh.scale.setScalar(0.7*(1-t*0.5));
+    T.mesh.material.opacity = Math.max(0,0.6*(1-t));
+    if(T.life<=0){ scene.remove(T.mesh); trailParticles.splice(i,1); }
+  }
+}
+window.addEventListener("keydown", e=>{ if(e.code==="KeyF") fireLaser(); });
+renderer.domElement.addEventListener("mousedown", e=>{ if(e.button===0 && !paused) fireLaser(); });
+
+/* ============================================================
+   COMBAT CHALLENGE — alien invaders roaming the solar system
+   ============================================================ */
+const CHALLENGE_TIME = 300;
+let aliens = [];
+const challenge = { active:false, timeLeft:CHALLENGE_TIME, destroyed:0, lost:0 };
+function randomPlanetEntry(exclude){
+  const pool = exclude ? planets.filter(p=>p!==exclude) : planets;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+const ALIEN_SPEED_MULT = 4;
+function spawnAlien(){
+  let pool = planets;
+  if(ship) pool = planets.slice().sort((a,b)=> ship.position.distanceTo(a.mesh.position) - ship.position.distanceTo(b.mesh.position)).slice(0,4);
+  const to = pool[Math.floor(Math.random()*pool.length)];
+  const from = randomPlanetEntry(to);
+  const mesh = buildAlienMesh();
+  const toPos = to.mesh.getWorldPosition(new THREE.Vector3());
+  const back = from.mesh.getWorldPosition(new THREE.Vector3()).sub(toPos).normalize();
+  mesh.position.copy(toPos).addScaledVector(back, rand(1400,2400)).add(new THREE.Vector3(rand(-60,60),rand(-60,60),rand(-60,60)));
+  scene.add(mesh);
+  aliens.push({ mesh, to, speed: rand(16,28)*ALIEN_SPEED_MULT });
+}
+function flashPlanet(entry){
+  const wp = entry.mesh.getWorldPosition(new THREE.Vector3());
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(0xff3355), transparent:true, depthWrite:false }));
+  spr.position.copy(wp); spr.scale.set(entry.data.radius*4, entry.data.radius*4, 1);
+  scene.add(spr);
+  explosions.push({ mesh:spr, life:0.7, maxLife:0.7 });
+}
+function setupChallengeArena(){
+  aliens.forEach(a=>scene.remove(a.mesh)); aliens=[];
+  for(let i=0;i<8;i++) spawnAlien();
+  challenge.active=true; challenge.timeLeft=CHALLENGE_TIME; challenge.destroyed=0; challenge.lost=0;
+  document.getElementById("chal-hits").textContent = 0;
+  document.getElementById("chal-lost").textContent = 0;
+  document.getElementById("chal-time").textContent = CHALLENGE_TIME;
+}
+function updateAliens(dt){
+  if(gameMode!=="challenge") return;
+  aliens.forEach(a=>{
+    const targetPos = a.to.mesh.getWorldPosition(new THREE.Vector3());
+    const dir = targetPos.clone().sub(a.mesh.position);
+    const dist = dir.length();
+    if(dist < a.to.data.radius+8){
+      flashPlanet(a.to);
+      challenge.lost++;
+      document.getElementById("chal-lost").textContent = challenge.lost;
+      scene.remove(a.mesh);
+      aliens = aliens.filter(x=>x!==a);
+      spawnAlien();
+      return;
+    }
+    dir.normalize();
+    a.mesh.position.addScaledVector(dir, a.speed*dt);
+    a.mesh.lookAt(targetPos);
+    a.mesh.rotateY(Math.sin(performance.now()*0.002)*0.1);
+  });
+}
+function updateChallenge(dt){
+  if(gameMode!=="challenge" || !challenge.active || paused) return;
+  challenge.timeLeft -= dt;
+  document.getElementById("chal-time").textContent = Math.max(0,Math.ceil(challenge.timeLeft));
+  if(challenge.timeLeft <= 0){
+    challenge.active = false; paused = true;
+    document.getElementById("chal-final-hits").textContent = challenge.destroyed;
+    document.getElementById("chal-final-lost").textContent = challenge.lost;
+    document.getElementById("chal-final-score").textContent = score;
+    document.getElementById("challenge-done-overlay").classList.remove("hidden");
+    speak("Time's up. Sector defence complete.");
+  }
+}
+
+/* ============================================================
+   SHIP INSTANCE
+   ============================================================ */
+let ship=null, shipRig=null, velocity=new THREE.Vector3(), shipPhys=null, shipCollisionRadius=1.8;
+let flightState = "flying", landedPlanet = null, lastBoosting=false;
+
+function spawnShip(tierIdx){
+  if(ship) scene.remove(ship);
+  shipRig = buildShip(tierIdx);
+  ship = shipRig.group; shipPhys = shipRig.phys; shipCollisionRadius = shipRig.collisionRadius;
+  scene.add(ship);
+  const earthData = planets.find(p=>p.data.key==="earth");
+  const eRad = THREE.MathUtils.degToRad(earthData.data.angle);
+  ship.position.set(Math.cos(eRad)*earthData.data.dist+60, 6, Math.sin(eRad)*earthData.data.dist+18);
+  ship.lookAt(Math.cos(eRad)*earthData.data.dist+94, 6, Math.sin(eRad)*earthData.data.dist+40);
+  velocity.set(0,0,0);
+  flightState = "flying"; landedPlanet = null;
+  camInit = false;
+}
+function placeNearEarthPad(){
+  const earth = planets.find(p=>p.data.key==="earth");
+  const wp = padWorldPos(earth);
+  const normal = wp.clone().sub(earth.mesh.getWorldPosition(new THREE.Vector3())).normalize();
+  ship.position.copy(wp).addScaledVector(normal, 6);
+  ship.lookAt(wp);
+  velocity.set(0,0,0);
+}
+
+/* ============================================================
+   INPUT
+   ============================================================ */
+const keys = {};
+window.addEventListener("keydown", e=>{
+  keys[e.code]=true;
+  if(["Space","ArrowUp","ArrowDown"].includes(e.code)) e.preventDefault();
+  if(e.code==="KeyL" && flightState==="flying" && readyToLand && !paused) performLanding(readyPlanet);
+  if(e.code==="KeyT" && flightState==="landed" && !paused) takeOff();
+});
+window.addEventListener("keyup", e=>{ keys[e.code]=false; });
+
+/* ============================================================
+   CAMERA RIG (incl. cinematic menu orbit before launch)
+   ============================================================ */
+const camOffset = new THREE.Vector3(0,3.4,11);
+const camCurrentPos = new THREE.Vector3();
+let camInit = false, menuCamAngle = 0, menuFocus = null;
+function updateCamera(dt){
+  if(!ship) return;
+  const desired = camOffset.clone().applyQuaternion(ship.quaternion).add(ship.position);
+  if(!camInit){ camCurrentPos.copy(desired); camInit=true; }
+  camCurrentPos.lerp(desired, 1-Math.pow(0.0008, dt));
+  let camPos = camCurrentPos.clone();
+  if(lastBoosting){ camPos.x += (Math.random()-0.5)*0.06; camPos.y += (Math.random()-0.5)*0.06; }
+  camera.position.copy(camPos);
+  const lookTarget = ship.position.clone().add(new THREE.Vector3(0,1.2,-4).applyQuaternion(ship.quaternion));
+  camera.lookAt(lookTarget);
+}
+function updateMenuCamera(dt){
+  menuCamAngle += dt*0.025;
+  if(!menuFocus) menuFocus = planets.find(p=>p.data.key==="earth");
+  const c = menuFocus.mesh.getWorldPosition(new THREE.Vector3());
+  const sunAng = Math.atan2(-c.z, -c.x);                 // direction from Earth toward the Sun
+  const a = sunAng + Math.sin(menuCamAngle*2.2)*1.25;     // swing around the sunlit side
+  const R = menuFocus.data.radius*4.4;
+  camera.position.set(c.x+Math.cos(a)*R, c.y+menuFocus.data.radius*0.9+Math.sin(menuCamAngle*1.3)*3, c.z+Math.sin(a)*R);
+  camera.lookAt(c);
+  camera.rotateX(-0.2);
+}
+
+/* ============================================================
+   GAME STATE / UI
+   ============================================================ */
+let score=0, allDone=false, paused=true, gameOver=false, gameMode="explore";
+const missionListEl = document.getElementById("mission-list");
+const scoreVal = document.getElementById("score-val");
+const teleSpeed = document.getElementById("tele-speed");
+const teleThrust = document.getElementById("tele-thrust");
+const teleSector = document.getElementById("tele-sector");
+const compassTarget = document.getElementById("compass-target");
+const compassArrow = document.getElementById("compass-arrow");
+const compassDist = document.getElementById("compass-dist");
+const landingStatusEl = document.getElementById("landing-status");
+const controlsHint = document.getElementById("controls-hint");
+const promptBanner = document.getElementById("prompt-banner");
+const missionLogPanel = document.getElementById("mission-log");
+const compassPanel = document.getElementById("compass");
+const challengeHud = document.getElementById("challenge-hud");
+
+const HUD_PANELS = ["mission-log","menu-btn","mute-btn","score-box","telemetry","minimap","compass","challenge-hud"];
+function showHudForMode(mode){
+  HUD_PANELS.forEach(id=>document.getElementById(id).classList.remove("hidden"));
+  missionLogPanel.classList.toggle("hidden", mode!=="explore" && mode!=="tutorial");
+  compassPanel.classList.toggle("hidden", mode!=="explore" && mode!=="tutorial");
+  challengeHud.classList.toggle("hidden", mode!=="challenge");
+  if(mode==="quiz"){ document.getElementById("minimap").classList.add("hidden"); missionLogPanel.classList.add("hidden"); compassPanel.classList.add("hidden"); }
+}
+
+function renderMissionList(){
+  missionListEl.innerHTML = "";
+  const nextTarget = getNextTarget();
+  planets.forEach(p=>{
+    const row = document.createElement("div");
+    row.className = "mission-item" + (p.visited ? " done" : (nextTarget===p ? " active" : ""));
+    row.innerHTML = `<div class="mission-mark">${p.visited?"&#10003;":""}</div><div>${p.data.name}</div>`;
+    missionListEl.appendChild(row);
+  });
+}
+function getNextTarget(){
+  const unvisited = planets.filter(p=>!p.visited);
+  if(unvisited.length===0) return null;
+  unvisited.sort((a,b)=> ship.position.distanceTo(a.mesh.position) - ship.position.distanceTo(b.mesh.position));
+  return unvisited[0];
+}
+function padWorldPos(p){ return p.padGroup.getWorldPosition(new THREE.Vector3()); }
+
+/* ---------- quiz session (shared: landing brief + Quiz Rush) ---------- */
+const briefOverlay = document.getElementById("brief-overlay");
+const briefTagEl = document.getElementById("brief-tag");
+const briefName = document.getElementById("brief-name");
+const briefFacts = document.getElementById("brief-facts");
+const briefFactsWrap = document.getElementById("brief-facts-wrap");
+const quizProgress = document.getElementById("quiz-progress");
+const quizQ = document.getElementById("quiz-q");
+const quizOpts = document.getElementById("quiz-opts");
+const quizFeedback = document.getElementById("quiz-feedback");
+const briefContinue = document.getElementById("brief-continue");
+const quizExitBtn = document.getElementById("quiz-exit-btn");
+let quizSession = null;
+
+function startQuizSession(cfg){
+  quizSession = Object.assign({ idx:0, sessionScore:0 }, cfg);
+  briefTagEl.textContent = cfg.tag;
+  briefName.textContent = cfg.title;
+  quizExitBtn.classList.toggle("hidden", !cfg.exitable);
+  if(cfg.facts){
+    briefFactsWrap.style.display="";
+    briefFacts.innerHTML = "";
+    cfg.facts.forEach(f=>{ const li=document.createElement("li"); li.textContent=f; briefFacts.appendChild(li); });
+    speak(cfg.title + ". " + cfg.facts.join(" "));
+  } else {
+    briefFactsWrap.style.display="none";
+  }
+  renderSessionQuestion();
+  briefOverlay.classList.remove("hidden");
+  paused = true;
+}
+function renderSessionQuestion(){
+  const raw = quizSession.questions[quizSession.idx];
+  const qd = shuffleQuiz(raw);
+  quizProgress.textContent = "QUESTION "+(quizSession.idx+1)+" OF "+quizSession.questions.length + (qd.planet ? "  ·  "+qd.planet.toUpperCase() : "");
+  quizQ.textContent = qd.q;
+  quizOpts.innerHTML = ""; quizFeedback.innerHTML = "&nbsp;"; briefContinue.style.visibility = "hidden";
+  if(!quizSession.facts) speak(qd.q);
+  qd.opts.forEach((opt,i)=>{
+    const b = document.createElement("button"); b.className="quiz-opt"; b.textContent=opt;
+    b.addEventListener("click", ()=>{
+      quizOpts.querySelectorAll(".quiz-opt").forEach(x=>x.disabled=true);
+      if(i===qd.correct){ b.classList.add("correct"); quizFeedback.textContent="Correct — +100 survey points."; score+=100; quizSession.sessionScore+=100; }
+      else { b.classList.add("wrong"); quizOpts.children[qd.correct].classList.add("correct"); quizFeedback.textContent="Not quite — +40 survey points anyway."; score+=40; quizSession.sessionScore+=40; }
+      scoreVal.textContent = score;
+      briefContinue.textContent = (quizSession.idx < quizSession.questions.length-1) ? "Next Question" : "Finish";
+      briefContinue.style.visibility = "visible";
+    });
+    quizOpts.appendChild(b);
+  });
+}
+briefContinue.addEventListener("click", ()=>{
+  if(!quizSession) return;
+  if(quizSession.idx < quizSession.questions.length-1){ quizSession.idx++; renderSessionQuestion(); return; }
+  briefOverlay.classList.add("hidden");
+  const cfg = quizSession; quizSession = null;
+  if(cfg.onComplete) cfg.onComplete(cfg.sessionScore);
+});
+quizExitBtn.addEventListener("click", ()=> location.reload());
+
+/* ---------- landing / takeoff ---------- */
+const LANDING_RADIUS = 16, LANDING_MAX_SPEED = 16;
+let readyToLand = false, readyPlanet = null;
+
+function performLanding(p){
+  flightState = "landed"; landedPlanet = p; velocity.set(0,0,0);
+  ship.position.copy(padWorldPos(p));
+  promptBanner.classList.remove("show");
+  startQuizSession({
+    tag: p.visited ? "REVISIT SURVEY" : "LANDING CONFIRMED",
+    title: p.data.name, facts: p.data.facts, questions: p.data.quizzes, exitable:false,
+    onComplete: ()=>{
+      const wasNew = !p.visited;
+      p.visited = true; p.label.classList.remove("target"); renderMissionList();
+      paused = false;
+      if(wasNew && planets.every(pp=>pp.visited) && !allDone && gameMode==="explore"){
+        allDone = true;
+        document.getElementById("done-title").textContent = "Survey Complete";
+        document.getElementById("done-msg").innerHTML = 'ASTRA has logged all eight worlds. Final score: <b class="mono" style="color:var(--amber)">'+score+'</b>.';
+        document.getElementById("done-overlay").classList.remove("hidden");
+        paused = true;
+      }
+    }
+  });
+}
+function takeOff(){
+  const p = landedPlanet;
+  if(!p){ flightState="flying"; return; }
+  const normal = padWorldPos(p).clone().sub(p.mesh.getWorldPosition(new THREE.Vector3())).normalize();
+  velocity.copy(normal).multiplyScalar(22);
+  ship.position.addScaledVector(normal, 3);
+  flightState = "flying"; landedPlanet = null;
+}
+
+document.getElementById("done-continue").addEventListener("click", ()=>{
+  document.getElementById("done-overlay").classList.add("hidden");
+  if(gameMode==="quiz") location.reload(); else paused = false;
+});
+document.getElementById("challenge-menu-btn").addEventListener("click", ()=> location.reload());
+document.getElementById("menu-btn").addEventListener("click", ()=> location.reload());
+
+/* ---------- crash / restart ---------- */
+const crashOverlay = document.getElementById("crash-overlay");
+function triggerCrash(title, msg){
+  if(gameOver) return;
+  gameOver = true; paused = true;
+  document.getElementById("crash-title").textContent = title;
+  document.getElementById("crash-msg").textContent = msg;
+  crashOverlay.classList.remove("hidden");
+  speak(title + ". " + msg);
+}
+document.getElementById("crash-restart").addEventListener("click", ()=> location.reload());
+
+/* ============================================================
+   TUTORIAL MODE
+   ============================================================ */
+const TUTORIAL_STEPS = [
+  { text:"Welcome, pilot. Let's get you flight ready before you head out. Press W to thrust forward.", wait:"KeyW" },
+  { text:"Good. Now press S to ease off or reverse thrust.", wait:"KeyS" },
+  { text:"Press A or D to turn your ship left and right.", wait:["KeyA","KeyD"] },
+  { text:"Use the Up or Down arrow keys to pitch your nose up or down.", wait:["ArrowUp","ArrowDown"] },
+  { text:"Hold Shift for a burst of boost speed whenever you need it.", wait:["ShiftLeft","ShiftRight"] },
+  { text:"Press F, or click your mouse, to fire your laser cannon.", wait:"fire" },
+  { text:"I've brought you close to Earth's landing beacon. Ease off your speed, and press L when the prompt appears.", wait:"land", setup:"placeNearEarthPad" },
+  { text:"Perfect landing. Every world gives you a briefing like this one, followed by a short quiz.", wait:null },
+  { text:"When you're ready to leave a planet, press T to take off again.", wait:"takeoff" },
+  { text:"That's everything. Good luck out there, pilot — the solar system is waiting beyond the border.", wait:null, final:true }
+];
+let tutorialIdx = -1, tutorialFireFlag = false, tutorialWasLanded = false;
+
+function enterTutorial(){
+  gameMode = "tutorial";
+  spawnShip(selectedTier);
+  paused = false;
+  showHudForMode("tutorial");
+  renderMissionList();
+  tutorialIdx = -1;
+  advanceTutorial();
+}
+function advanceTutorial(){
+  tutorialIdx++;
+  if(tutorialIdx >= TUTORIAL_STEPS.length){
+    document.getElementById("tutorial-overlay").classList.add("hidden");
+    gameMode = "explore";
+    showHudForMode("explore");
+    speak("You're all set. Explore mode is now active.");
+    return;
+  }
+  const step = TUTORIAL_STEPS[tutorialIdx];
+  if(step.setup==="placeNearEarthPad") placeNearEarthPad();
+  if(step.wait==="takeoff") tutorialWasLanded = (flightState==="landed");
+  document.getElementById("tutorial-text").textContent = step.text;
+  document.getElementById("tutorial-progress").textContent = "STEP "+(tutorialIdx+1)+" OF "+TUTORIAL_STEPS.length;
+  document.getElementById("tutorial-next-btn").style.display = step.wait ? "none" : "inline-block";
+  document.getElementById("tutorial-overlay").classList.remove("hidden");
+  speak(step.text);
+}
+function isWaitSatisfied(wait){
+  if(wait==="fire") return tutorialFireFlag;
+  if(wait==="land") return flightState==="landed";
+  if(wait==="takeoff") return flightState==="flying" && tutorialWasLanded;
+  if(Array.isArray(wait)) return wait.some(k=>keys[k]);
+  return !!keys[wait];
+}
+function checkTutorialWait(){
+  if(gameMode!=="tutorial" || tutorialIdx<0 || tutorialIdx>=TUTORIAL_STEPS.length) return;
+  const tutEl = document.getElementById("tutorial-overlay");
+  if(!briefOverlay.classList.contains("hidden")){ tutEl.classList.add("hidden"); return; }
+  else { tutEl.classList.remove("hidden"); }
+  const step = TUTORIAL_STEPS[tutorialIdx];
+  if(!step.wait) return;
+  if(isWaitSatisfied(step.wait)){ tutorialFireFlag=false; advanceTutorial(); }
+}
+document.getElementById("tutorial-next-btn").addEventListener("click", ()=>{ if(gameMode==="tutorial") advanceTutorial(); });
+document.getElementById("tutorial-skip-btn").addEventListener("click", ()=>{
+  if(gameMode!=="tutorial") return;
+  document.getElementById("tutorial-overlay").classList.add("hidden");
+  gameMode = "explore"; showHudForMode("explore");
+});
+
+/* ---------- ship + mode select ---------- */
+let selectedTier = 0;
+try{ const s=sessionStorage.getItem("astra_ship"); if(s!==null) selectedTier=parseInt(s,10)||0; }catch(e){}
+let selectedMode = "explore";
+
+const shipGrid = document.getElementById("ship-grid");
+SHIP_TIERS.forEach((tier, idx)=>{
+  const card = document.createElement("div");
+  card.className = "pick-card" + (idx===selectedTier ? " selected" : "");
+  const hex = "#"+tier.hull.toString(16).padStart(6,"0");
+  card.innerHTML = `
+    <div class="ship-swatch" style="background:linear-gradient(160deg, ${hex}22, transparent);">${shipIconSVG(tier, idx)}</div>
+    <div class="s-name">${tier.name}</div>
+    <div class="s-tier">${tier.tag}</div>
+    <div class="stat-row"><div class="stat-label">Speed</div><div class="stat-bar"><div class="stat-fill" style="width:${tier.stats.speed*100}%"></div></div></div>
+    <div class="stat-row"><div class="stat-label">Handling</div><div class="stat-bar"><div class="stat-fill" style="width:${tier.stats.handling*100}%"></div></div></div>
+    <div class="stat-row"><div class="stat-label">Hull</div><div class="stat-bar"><div class="stat-fill" style="width:${tier.stats.durability*100}%"></div></div></div>`;
+  card.addEventListener("click", ()=>{ selectedTier=idx; shipGrid.querySelectorAll(".pick-card").forEach(c=>c.classList.remove("selected")); card.classList.add("selected"); });
+  shipGrid.appendChild(card);
+});
+
+const MODES = [
+  { id:"explore", name:"Explore", icon:"🚀", desc:"Fly freely, land on each world, and complete its survey brief." },
+  { id:"quiz", name:"Quiz Rush", icon:"🧠", desc:"A fast, flight-free run through every planet's knowledge checks. Exit anytime." },
+  { id:"challenge", name:"Combat Challenge", icon:"👾", desc:"5 minutes to hunt down alien raiders before they reach a planet." },
+  { id:"tutorial", name:"Tutorial", icon:"🎓", desc:"A voice-guided walkthrough of every control before you fly solo." }
+];
+const modeGrid = document.getElementById("mode-grid");
+MODES.forEach(mode=>{
+  const card = document.createElement("div");
+  card.className = "pick-card" + (mode.id===selectedMode ? " selected" : "");
+  card.innerHTML = `<div class="mode-swatch">${mode.icon}</div><div class="s-name">${mode.name}</div><div class="s-desc">${mode.desc}</div>`;
+  card.addEventListener("click", ()=>{ selectedMode=mode.id; modeGrid.querySelectorAll(".pick-card").forEach(c=>c.classList.remove("selected")); card.classList.add("selected"); });
+  modeGrid.appendChild(card);
+});
+
+const MODE_WELCOME = {
+  explore: "Welcome to Beyond the Border. Fly out and survey the solar system. The worlds are far apart, so hold Shift to boost across the long gaps. Good luck, pilot.",
+  quiz: "Welcome to Beyond the Border. Answer as many questions as you can. Exit any time you like.",
+  challenge: "Welcome to Beyond the Border. Alien raiders are closing in on the planets. Hunt them down.",
+  tutorial: "Welcome to Beyond the Border. Let's get you ready to fly."
+};
+
+document.getElementById("launch-btn").addEventListener("click", ()=>{
+  try{ sessionStorage.setItem("astra_ship", String(selectedTier)); }catch(e){}
+  ensureAudio();
+  document.getElementById("start-overlay").classList.add("hidden");
+  gameMode = selectedMode;
+  showHudForMode(gameMode);
+
+  if(gameMode==="quiz"){
+    const pool = shuffle(ALL_QUIZ);
+    speak(MODE_WELCOME.quiz);
+    startQuizSession({ tag:"QUIZ RUSH", title:"Solar System Knowledge Check", facts:null, questions:pool, exitable:true,
+      onComplete:(sessionScore)=>{
+        document.getElementById("done-title").textContent = "Quiz Rush Complete";
+        document.getElementById("done-msg").innerHTML = 'You answered '+pool.length+' questions. Final score: <b class="mono" style="color:var(--amber)">'+score+'</b>.';
+        document.getElementById("done-overlay").classList.remove("hidden");
+      }
+    });
+    return;
+  }
+
+  if(gameMode==="tutorial"){ enterTutorial(); return; }
+
+  spawnShip(selectedTier);
+  paused = false;
+  controlsHint.classList.add("show");
+  setTimeout(()=>controlsHint.classList.remove("show"), 7000);
+  renderMissionList();
+  speak(MODE_WELCOME[gameMode]);
+
+  if(gameMode==="challenge") setupChallengeArena();
+});
+
+/* ============================================================
+   MINIMAP
+   ============================================================ */
+const mmCanvas = document.getElementById("minimap");
+const mmCtx = mmCanvas.getContext("2d");
+const MM_SIZE=150, RADAR_RANGE=3000;
+function drawMinimap(){
+  mmCtx.clearRect(0,0,MM_SIZE,MM_SIZE);
+  const cx=MM_SIZE/2, cy=MM_SIZE/2, lim=MM_SIZE/2-7;
+  const local = gameMode==="challenge" && !!ship;
+  const scale = lim/(local ? RADAR_RANGE : WORLD_LIMIT);
+  const ox = local ? ship.position.x : 0, oz = local ? ship.position.z : 0;
+  function pt(wx,wz){
+    let px=(wx-ox)*scale, pz=(wz-oz)*scale; const l=Math.hypot(px,pz); let edge=false;
+    if(l>lim){ px*=lim/l; pz*=lim/l; edge=true; }
+    return { x:cx+px, y:cy+pz, edge };
+  }
+  mmCtx.strokeStyle="rgba(255,255,255,0.08)"; mmCtx.lineWidth=1;
+  if(local){
+    [lim, lim/2].forEach(r=>{ mmCtx.beginPath(); mmCtx.arc(cx,cy,r,0,Math.PI*2); mmCtx.stroke(); });
+    mmCtx.fillStyle="#7688a0"; mmCtx.font="8px monospace"; mmCtx.fillText("RADAR",6,12);
+  } else {
+    planets.forEach(p=>{ mmCtx.beginPath(); mmCtx.arc(cx,cy,p.data.dist*scale,0,Math.PI*2); mmCtx.stroke(); });
+  }
+  const sun = pt(0,0);
+  if(!(local && sun.edge)){ mmCtx.fillStyle="#ffd98a"; mmCtx.beginPath(); mmCtx.arc(sun.x,sun.y,3,0,Math.PI*2); mmCtx.fill(); }
+  planets.forEach(p=>{
+    const wp = p.mesh.getWorldPosition(new THREE.Vector3());
+    const q = pt(wp.x,wp.z);
+    mmCtx.fillStyle = p.visited ? "#46e0c4" : "#6b7b93";
+    mmCtx.beginPath(); mmCtx.arc(q.x,q.y, q.edge?1.8:2.6, 0, Math.PI*2); mmCtx.fill();
+  });
+  if(local) aliens.forEach(a=>{
+    const q = pt(a.mesh.position.x, a.mesh.position.z);
+    mmCtx.fillStyle="#ff5f5f"; mmCtx.beginPath(); mmCtx.arc(q.x,q.y, q.edge?2:2.8, 0, Math.PI*2); mmCtx.fill();
+  });
+  if(!ship) return;
+  const me = pt(ship.position.x, ship.position.z);
+  const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(ship.quaternion);
+  const ang=Math.atan2(fwd.x,-fwd.z);
+  mmCtx.save(); mmCtx.translate(me.x,me.y); mmCtx.rotate(ang);
+  mmCtx.fillStyle="#ffb648"; mmCtx.beginPath(); mmCtx.moveTo(0,-5); mmCtx.lineTo(4,5); mmCtx.lineTo(-4,5); mmCtx.closePath(); mmCtx.fill();
+  mmCtx.restore();
+}
+
+/* ============================================================
+   MAIN LOOP
+   ============================================================ */
+let lastT = performance.now();
+let sunWarnNear=false, sunWarnClose=false;
+
+function updateShip(dt){
+  if(paused || !ship || flightState==="landed") return;
+  const boosting = keys["ShiftLeft"] || keys["ShiftRight"];
+  lastBoosting = boosting;
+  let thrustInput = 0;
+  if(keys["KeyW"]) thrustInput = 1; else if(keys["KeyS"]) thrustInput = -0.55;
+  const accel = boosting ? shipPhys.accelBoost : shipPhys.accel;
+  const maxSpd = boosting ? shipPhys.maxSpeedBoost : shipPhys.maxSpeed;
+  const forward = new THREE.Vector3(0,0,-1).applyQuaternion(ship.quaternion);
+  velocity.addScaledVector(forward, thrustInput*accel*dt);
+  if(keys["Space"]) velocity.multiplyScalar(Math.pow(0.02, dt));
+  velocity.multiplyScalar(Math.pow(0.6, dt));
+  if(velocity.length() > maxSpd) velocity.setLength(maxSpd);
+  ship.position.addScaledVector(velocity, dt);
+
+  let yaw=0, pitch=0, roll=0;
+  if(keys["KeyA"]) yaw += shipPhys.yaw*dt;
+  if(keys["KeyD"]) yaw -= shipPhys.yaw*dt;
+  if(keys["ArrowUp"]) pitch += shipPhys.pitch*dt;
+  if(keys["ArrowDown"]) pitch -= shipPhys.pitch*dt;
+  if(keys["KeyQ"]) roll += shipPhys.roll*dt;
+  if(keys["KeyE"]) roll -= shipPhys.roll*dt;
+  ship.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,yaw,roll,"XYZ")));
+
+  if(ship.position.length() > WORLD_LIMIT){ ship.position.setLength(WORLD_LIMIT); velocity.multiplyScalar(0.3); }
+
+  planets.forEach(p=>{
+    const wp = p.mesh.getWorldPosition(new THREE.Vector3());
+    const d = ship.position.distanceTo(wp);
+    const minD = p.data.radius + shipCollisionRadius + 1.2;
+    if(d < minD){ ship.position.add(ship.position.clone().sub(wp).normalize().multiplyScalar(minD-d)); velocity.multiplyScalar(0.35); }
+  });
+
+  const t = Math.abs(thrustInput);
+  shipRig.engineGlows.forEach(g=>g.scale.setScalar(1.0+t*1.4));
+  teleThrust.textContent = boosting ? "BOOST" : (thrustInput>0?"MAIN":(thrustInput<0?"REV":"IDLE"));
+  teleSpeed.textContent = velocity.length().toFixed(1);
+
+  trailTimer -= dt;
+  if(t>0 && trailTimer<=0){ spawnTrail(); trailTimer = 0.045; }
+}
+
+function checkHazards(){
+  if(paused || !ship || gameOver || flightState==="landed" || gameMode==="tutorial") return;
+  for(const a of asteroids){
+    if(ship.position.distanceTo(a.mesh.position) < a.radius + shipCollisionRadius){
+      triggerCrash("Mission Failed — Collision", "ASTRA struck an asteroid and was destroyed. The mission resets from launch.");
+      return;
+    }
+  }
+  const distSurface = ship.position.length() - SUN_RADIUS;
+  if(ship.position.length() < SUN_RADIUS + 70){
+    triggerCrash("Mission Failed — Solar Overload", "ASTRA strayed too close to the Sun and lost hull integrity. The mission resets from launch.");
+  }
+}
+
+function updateSunProximity(){
+  if(!ship) return;
+  const distSurface = ship.position.length() - SUN_RADIUS;
+  updateSunDrone(distSurface);
+  if(distSurface < 420){ if(!sunWarnClose){ sunWarnClose=true; speak("Warning. Solar radiation intensifying. Pull back now!"); } }
+  else if(distSurface < 900){ if(!sunWarnNear){ sunWarnNear=true; speak("You are approaching the Sun. Proceed with caution."); } }
+  else if(distSurface > 1300){ sunWarnNear=false; sunWarnClose=false; }
+}
+
+function updateAsteroids(dt){
+  asteroids.forEach(a=>{ a.mesh.rotation.x+=a.spin.x*dt; a.mesh.rotation.y+=a.spin.y*dt; a.mesh.rotation.z+=a.spin.z*dt; });
+}
+
+let firstLandTipGiven=false, firstLandedTipGiven=false;
+function checkLanding(){
+  if(paused || !ship || (gameMode!=="explore" && gameMode!=="tutorial")){ promptBanner.classList.remove("show"); return; }
+  if(flightState==="landed"){
+    promptBanner.textContent = "PRESS T TO TAKE OFF";
+    promptBanner.className = "show";
+    landingStatusEl.innerHTML = "LANDED — "+landedPlanet.data.name.toUpperCase();
+    landingStatusEl.style.color = "var(--teal)";
+    return;
+  }
+  readyToLand = false; readyPlanet = null;
+  let statusText = "&nbsp;", statusColor = "var(--ink-dim)";
+  const target = getNextTarget();
+  planets.forEach(p=>{
+    const wp = padWorldPos(p);
+    const d = ship.position.distanceTo(wp);
+    const speed = velocity.length();
+    if(d < LANDING_RADIUS){
+      if(speed < LANDING_MAX_SPEED){
+        readyToLand = true; readyPlanet = p;
+        if(p===target){ statusText="LANDING ZONE — PRESS L"; statusColor="var(--teal)"; }
+        if(gameMode==="explore" && !firstLandTipGiven){ firstLandTipGiven=true; speak("You are close enough to land. Press L now."); }
+      } else if(p===target){ statusText="TOO FAST — EASE OFF"; statusColor="var(--amber)"; }
+    }
+  });
+  landingStatusEl.innerHTML = statusText; landingStatusEl.style.color = statusColor;
+  if(readyToLand){ promptBanner.innerHTML = "PRESS <span class='key'>L</span> TO LAND"; promptBanner.className = "show"; }
+  else { promptBanner.className = ""; }
+}
+
+let beltWarned = false;
+function updateSector(){
+  if(!ship) return;
+  let nearest=null, nd=Infinity;
+  planets.forEach(p=>{ const d=ship.position.distanceTo(p.mesh.position); if(d<nd){nd=d; nearest=p;} });
+  const dSun = ship.position.length();
+  const inBelt = dSun > BELT_MIN-120 && dSun < BELT_MAX+120 && Math.abs(ship.position.y) < 300;
+  if(inBelt && !beltWarned && gameMode==="explore"){ beltWarned=true; speak("Entering the asteroid belt. Watch out for rocks, and shoot them with F."); }
+  else if(!inBelt && (dSun < BELT_MIN-700 || dSun > BELT_MAX+700)) beltWarned=false;
+  if(nearest && nd < nearest.data.radius+220) teleSector.textContent = nearest.data.name.toUpperCase()+" APPROACH";
+  else if(dSun < SUN_RADIUS+500) teleSector.textContent = "SOLAR APPROACH";
+  else if(inBelt) teleSector.textContent = "ASTEROID BELT";
+  else teleSector.textContent = gameMode==="challenge" ? "COMBAT ZONE" : "DEEP SPACE";
+}
+
+function updateCompass(){
+  if(!ship || (gameMode!=="explore" && gameMode!=="tutorial")) return;
+  const target = getNextTarget();
+  if(!target){ compassTarget.textContent="All worlds logged"; compassDist.textContent="—"; compassArrow.style.opacity=0.15; return; }
+  compassArrow.style.opacity = 1;
+  compassTarget.textContent = target.data.name;
+  const wp = padWorldPos(target);
+  compassDist.textContent = Math.round(ship.position.distanceTo(wp)).toLocaleString() + " km";
+  const localDir = wp.clone().sub(ship.position).applyQuaternion(ship.quaternion.clone().invert()).normalize();
+  compassArrow.style.transform = `translate(-50%,-70%) rotate(${Math.atan2(localDir.x,-localDir.z)}rad)`;
+  planets.forEach(p=>p.label.classList.toggle("target", p===target));
+}
+
+function updateLabels(){
+  if(!ship) return;
+  planets.forEach(p=>{
+    const wp = p.mesh.getWorldPosition(new THREE.Vector3()); wp.y += p.data.radius+3; wp.project(camera);
+    const behind = wp.z>1;
+    const x=(wp.x*0.5+0.5)*window.innerWidth, y=(-wp.y*0.5+0.5)*window.innerHeight;
+    if(behind||x<-50||x>window.innerWidth+50||y<-50||y>window.innerHeight+50) p.label.style.display="none";
+    else { p.label.style.display="block"; p.label.style.left=x+"px"; p.label.style.top=y+"px"; }
+  });
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const dt = Math.min((now-lastT)/1000, 0.05);
+  lastT = now;
+
+  updateShip(dt);
+  updateAsteroids(dt);
+  updateAliens(dt);
+  updateLasersAndFx(dt);
+  updateChallenge(dt);
+  if(ship) updateCamera(dt); else updateMenuCamera(dt);
+  checkHazards();
+  checkLanding();
+  checkTutorialWait();
+  updateSector();
+  updateCompass();
+  updateLabels();
+  updateSunProximity();
+  drawMinimap();
+  sky.position.copy(camera.position); brightStars.position.copy(camera.position);
+  updateDust();
+
+  planets.forEach(p=>{
+    p.mesh.rotation.y += dt*p.data.rot*0.15;
+    if(p.mesh.userData.cloudMesh) p.mesh.userData.cloudMesh.rotation.y += dt*p.data.rot*0.19;
+  });
+  sunGroup.rotation.y += dt*0.02;
+
+  renderer.render(scene, camera);
+}
+animate();
+
+})();
+</script>
+</body>
+</html>

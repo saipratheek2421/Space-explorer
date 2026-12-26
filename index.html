@@ -163,11 +163,16 @@
   ::-webkit-scrollbar{width:8px;}
   ::-webkit-scrollbar-thumb{background:rgba(76,224,196,.25);border-radius:4px;}
   @media(max-width:820px){ #ship-grid{grid-template-columns:repeat(3,1fr);} #mode-grid{grid-template-columns:repeat(2,1fr);} .key-grid{grid-template-columns:repeat(2,1fr);} }
+  #steering-reticle{position:fixed;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);border:1px solid rgba(70,224,196,.55);border-radius:50%;z-index:11;pointer-events:none;}
+  #steering-reticle::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;transform:translate(-50%,-50%);border-radius:50%;background:var(--teal);}
+  #steering-hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:11;pointer-events:none;color:var(--ink-dim);font:11px 'JetBrains Mono',monospace;text-align:center;background:rgba(6,10,20,.65);padding:5px 10px;border-radius:3px;}
 </style>
 </head>
 <body>
 
 <div id="canvas-wrap"></div>
+<div id="steering-reticle" class="hidden" aria-hidden="true"></div>
+<div id="steering-hint" class="hidden">MOVE MOUSE to look and steer · Center to stop turning · W/S thrust</div>
 <div id="labels-layer" style="position:fixed;inset:0;z-index:5;pointer-events:none;"></div>
 
 <div id="hud">
@@ -208,7 +213,7 @@
     </div>
   </div>
   <div id="prompt-banner"></div>
-  <div id="controls-hint"><b>W</b> forward &nbsp;<b>S</b> back &nbsp;<b>A/D</b> turn left/right &nbsp;<b>&uarr;/&darr;</b> pitch &nbsp;<b>Q/E</b> roll &nbsp;<b>SHIFT</b> boost &nbsp;<b>SPACE</b> brake &nbsp;<b>F</b>/click fire &nbsp;<b>L</b> land &nbsp;<b>T</b> take off</div>
+  <div id="controls-hint"><b>W</b> forward &nbsp;<b>S</b> back &nbsp;<b>MOUSE</b> look/steer &nbsp;<b>A/D</b> turn left/right &nbsp;<b>&uarr;/&darr;</b> pitch &nbsp;<b>Q/E</b> roll &nbsp;<b>SHIFT</b> boost &nbsp;<b>SPACE</b> brake &nbsp;<b>F</b>/click fire &nbsp;<b>L</b> land &nbsp;<b>T</b> take off</div>
 </div>
 
 <!-- FRONT PAGE -->
@@ -222,6 +227,7 @@
     <div class="key-grid">
       <div class="key-row"><span class="key">W</span> move forward</div>
       <div class="key-row"><span class="key">S</span> move backward</div>
+      <div class="key-row"><span class="key">MOUSE</span> look and steer</div>
       <div class="key-row"><span class="key">A</span> turn left</div>
       <div class="key-row"><span class="key">D</span> turn right</div>
       <div class="key-row"><span class="key">&uarr;</span> pitch up</div>
@@ -608,6 +614,7 @@ PLANET_DATA.forEach(pd=> pd.quizzes.forEach(q=> ALL_QUIZ.push(Object.assign({pla
 /* ============================================================
    WORLD SCALE — change DIST_SCALE to make space bigger or smaller
    ============================================================ */
+const FLIGHT_SCALE = 8;
 const DIST_SCALE = 20;    // how much farther apart the planets are (originally 1)
 const SIZE_SCALE = 2.5;   // planets are bigger so they stay visible from far away
 PLANET_DATA.forEach(pd=>{ pd.dist = Math.round(pd.dist*DIST_SCALE); pd.radius = pd.radius*SIZE_SCALE; });
@@ -1062,9 +1069,10 @@ function spawnShip(tierIdx){
   ship = shipRig.group; shipPhys = shipRig.phys; shipCollisionRadius = shipRig.collisionRadius;
   scene.add(ship);
   const earthData = planets.find(p=>p.data.key==="earth");
-  const eRad = THREE.MathUtils.degToRad(earthData.data.angle);
-  ship.position.set(Math.cos(eRad)*earthData.data.dist+60, 6, Math.sin(eRad)*earthData.data.dist+18);
-  ship.lookAt(Math.cos(eRad)*earthData.data.dist+94, 6, Math.sin(eRad)*earthData.data.dist+40);
+  const earthPos = earthData.mesh.getWorldPosition(new THREE.Vector3());
+  ship.position.copy(earthPos).add(new THREE.Vector3(60, 18, 18));
+  const direction = padWorldPos(earthData).sub(ship.position).normalize();
+  ship.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,-1), direction);
   velocity.set(0,0,0);
   flightState = "flying"; landedPlanet = null;
   camInit = false;
@@ -1074,7 +1082,7 @@ function placeNearEarthPad(){
   const wp = padWorldPos(earth);
   const normal = wp.clone().sub(earth.mesh.getWorldPosition(new THREE.Vector3())).normalize();
   ship.position.copy(wp).addScaledVector(normal, 6);
-  ship.lookAt(wp);
+  ship.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,-1), normal.clone().negate());
   velocity.set(0,0,0);
 }
 
@@ -1082,6 +1090,32 @@ function placeNearEarthPad(){
    INPUT
    ============================================================ */
 const keys = {};
+// The center of the view is neutral. Mouse movement controls the camera and ship.
+const mouseTarget = new THREE.Vector2(), mouseSteer = new THREE.Vector2();
+const steeringReticle = document.getElementById("steering-reticle");
+const steeringHint = document.getElementById("steering-hint");
+function resetMouseSteering(){ mouseTarget.set(0,0); mouseSteer.set(0,0); }
+// Listen on the window so HUD panels cannot interrupt steering.
+window.addEventListener("mousemove", e=>{
+  const x = THREE.MathUtils.clamp((e.clientX-window.innerWidth/2)/(window.innerWidth/2), -1, 1);
+  const y = THREE.MathUtils.clamp((window.innerHeight/2-e.clientY)/(window.innerHeight/2), -1, 1);
+  const v = new THREE.Vector2(x,y);
+  const length = v.length(), deadZone = 0.025;
+  if(length <= deadZone) mouseTarget.set(0,0);
+  else mouseTarget.copy(v).normalize().multiplyScalar(Math.min(1,(length-deadZone)/(1-deadZone)));
+}, true);
+window.addEventListener("mouseout", e=>{ if(!e.relatedTarget) resetMouseSteering(); });
+window.addEventListener("blur", ()=>{
+  resetMouseSteering();
+  Object.keys(keys).forEach(k=>{ keys[k]=false; });
+});
+function updateMouseSteering(dt){
+  const active = !!ship && !paused && flightState==="flying";
+  steeringReticle.classList.toggle("hidden", !active);
+  steeringHint.classList.toggle("hidden", !active);
+  if(!active){ resetMouseSteering(); return; }
+  mouseSteer.lerp(mouseTarget, 1-Math.exp(-24*dt));
+}
 window.addEventListener("keydown", e=>{
   keys[e.code]=true;
   if(["Space","ArrowUp","ArrowDown"].includes(e.code)) e.preventDefault();
@@ -1104,8 +1138,15 @@ function updateCamera(dt){
   let camPos = camCurrentPos.clone();
   if(lastBoosting){ camPos.x += (Math.random()-0.5)*0.06; camPos.y += (Math.random()-0.5)*0.06; }
   camera.position.copy(camPos);
-  const lookTarget = ship.position.clone().add(new THREE.Vector3(0,1.2,-4).applyQuaternion(ship.quaternion));
-  camera.lookAt(lookTarget);
+  camera.up.set(0,1,0).applyQuaternion(ship.quaternion);
+  // Rotate the view toward the cursor while the ship is turning or stationary.
+  const neutralTarget = ship.position.clone().add(new THREE.Vector3(0,1.2,-4).applyQuaternion(ship.quaternion));
+  const localView = neutralTarget.sub(camera.position)
+    .applyQuaternion(ship.quaternion.clone().invert()).normalize();
+  const cursorLook = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(mouseSteer.y*0.55, -mouseSteer.x*0.75, 0, "YXZ"));
+  const viewDirection = localView.applyQuaternion(cursorLook).applyQuaternion(ship.quaternion);
+  camera.lookAt(camera.position.clone().addScaledVector(viewDirection, 30));
 }
 function updateMenuCamera(dt){
   menuCamAngle += dt*0.025;
@@ -1115,6 +1156,7 @@ function updateMenuCamera(dt){
   const a = sunAng + Math.sin(menuCamAngle*2.2)*1.25;     // swing around the sunlit side
   const R = menuFocus.data.radius*4.4;
   camera.position.set(c.x+Math.cos(a)*R, c.y+menuFocus.data.radius*0.9+Math.sin(menuCamAngle*1.3)*3, c.z+Math.sin(a)*R);
+  camera.up.set(0,1,0);
   camera.lookAt(c);
   camera.rotateX(-0.2);
 }
@@ -1284,8 +1326,8 @@ document.getElementById("crash-restart").addEventListener("click", ()=> location
 const TUTORIAL_STEPS = [
   { text:"Welcome, pilot. Let's get you flight ready before you head out. Press W to thrust forward.", wait:"KeyW" },
   { text:"Good. Now press S to ease off or reverse thrust.", wait:"KeyS" },
-  { text:"Press A or D to turn your ship left and right.", wait:["KeyA","KeyD"] },
-  { text:"Use the Up or Down arrow keys to pitch your nose up or down.", wait:["ArrowUp","ArrowDown"] },
+  { text:"Move your mouse left or right to steer, or press A or D. Center the cursor to stop turning.", wait:"mouseYaw" },
+  { text:"Move your mouse up or down to pitch, or use the Up and Down arrow keys.", wait:"mousePitch" },
   { text:"Hold Shift for a burst of boost speed whenever you need it.", wait:["ShiftLeft","ShiftRight"] },
   { text:"Press F, or click your mouse, to fire your laser cannon.", wait:"fire" },
   { text:"I've brought you close to Earth's landing beacon. Ease off your speed, and press L when the prompt appears.", wait:"land", setup:"placeNearEarthPad" },
@@ -1323,6 +1365,8 @@ function advanceTutorial(){
   speak(step.text);
 }
 function isWaitSatisfied(wait){
+  if(wait==="mouseYaw") return !!(keys.KeyA || keys.KeyD || Math.abs(mouseSteer.x)>0.22);
+  if(wait==="mousePitch") return !!(keys.ArrowUp || keys.ArrowDown || Math.abs(mouseSteer.y)>0.22);
   if(wait==="fire") return tutorialFireFlag;
   if(wait==="land") return flightState==="landed";
   if(wait==="takeoff") return flightState==="flying" && tutorialWasLanded;
@@ -1480,13 +1524,13 @@ function updateShip(dt){
   const accel = boosting ? shipPhys.accelBoost : shipPhys.accel;
   const maxSpd = boosting ? shipPhys.maxSpeedBoost : shipPhys.maxSpeed;
   const forward = new THREE.Vector3(0,0,-1).applyQuaternion(ship.quaternion);
-  velocity.addScaledVector(forward, thrustInput*accel*dt);
+  velocity.addScaledVector(forward, thrustInput*accel*FLIGHT_SCALE*dt);
   if(keys["Space"]) velocity.multiplyScalar(Math.pow(0.02, dt));
   velocity.multiplyScalar(Math.pow(0.6, dt));
-  if(velocity.length() > maxSpd) velocity.setLength(maxSpd);
+  if(velocity.length() > maxSpd*FLIGHT_SCALE) velocity.setLength(maxSpd*FLIGHT_SCALE);
   ship.position.addScaledVector(velocity, dt);
 
-  let yaw=0, pitch=0, roll=0;
+  let yaw=-mouseSteer.x*shipPhys.yaw*dt, pitch=mouseSteer.y*shipPhys.pitch*dt, roll=0;
   if(keys["KeyA"]) yaw += shipPhys.yaw*dt;
   if(keys["KeyD"]) yaw -= shipPhys.yaw*dt;
   if(keys["ArrowUp"]) pitch += shipPhys.pitch*dt;
@@ -1615,6 +1659,7 @@ function animate(){
   const dt = Math.min((now-lastT)/1000, 0.05);
   lastT = now;
 
+  updateMouseSteering(dt);
   updateShip(dt);
   updateAsteroids(dt);
   updateAliens(dt);
